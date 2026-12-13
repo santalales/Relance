@@ -1,6 +1,6 @@
 {{define "content"}}{{with .Data}}{{$rpe := .RPE}}
 <header class="head row"><a class="nav" href="/" aria-label="Back">‹</a><h1>{{.Label}}</h1><span class="nav"></span></header>
-<form method="post" action="/log/{{.Session}}" class="logform">
+<form method="post" action="/log/{{.SessionID}}" class="logform">
   <label class="field">Date <input type="date" name="date" value="{{.Date}}" required></label>
   {{range .Exercises}}{{$id := .ID}}
   <fieldset class="card exlog">
@@ -12,6 +12,7 @@
       {{end}}
     </div>
   </fieldset>
+  {{else}}<p class="muted">This session has no exercises. Add some in Routine.</p>
   {{end}}
   <label class="field">Session effort (RPE)
     <select name="rpe"><option value="">—</option>{{range .RPEs}}<option value="{{.}}"{{if eq . $rpe}} selected{{end}}>{{.}}</option>{{end}}</select>

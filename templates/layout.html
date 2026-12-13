@@ -1,10 +1,10 @@
 {{define "layout"}}<!doctype html>
-<html lang="en">
+<html lang="en"{{if ne .Theme "system"}} data-theme="{{.Theme}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+{{if eq .Theme "light"}}<meta name="theme-color" content="#f5f6f8">{{else if eq .Theme "dark"}}<meta name="theme-color" content="#0e1013">{{else}}<meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">{{end}}
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -23,6 +23,8 @@
   <a href="/"{{if eq .Tab "today"}} aria-current="page"{{end}}>Today</a>
   <a href="/week"{{if eq .Tab "week"}} aria-current="page"{{end}}>Week</a>
   <a href="/progress"{{if eq .Tab "progress"}} aria-current="page"{{end}}>Progress</a>
+  <a href="/routine"{{if eq .Tab "routine"}} aria-current="page"{{end}}>Routine</a>
+  <a href="/settings"{{if eq .Tab "settings"}} aria-current="page"{{end}}>Settings</a>
 </nav>{{end}}
 </body>
 </html>{{end}}

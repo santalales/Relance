@@ -14,26 +14,45 @@ import (
 
 // Intervals keeps a local copy of intervals.icu activities and planned
 // workouts, so pages render from SQLite and never wait on the network.
+//
+// The API key and athlete id come from Settings in the app, or from the
+// INTERVALS_API_KEY / INTERVALS_ATHLETE_ID environment variables.
 type Intervals struct {
-	key, athlete string
-	base         string
-	db           *sql.DB
-	http         *http.Client
+	envKey, envAthlete string
+	base               string
+	db                 *sql.DB
+	http               *http.Client
 }
 
 func newIntervals(cfg Config, db *sql.DB) *Intervals {
-	return &Intervals{key: cfg.IntervalsKey, athlete: cfg.AthleteID, base: "https://intervals.icu", db: db, http: &http.Client{Timeout: 20 * time.Second}}
+	return &Intervals{envKey: cfg.IntervalsKey, envAthlete: cfg.AthleteID, base: "https://intervals.icu", db: db, http: &http.Client{Timeout: 20 * time.Second}}
 }
 
-func (iv *Intervals) Enabled() bool { return iv.key != "" }
+// creds returns the API key and athlete id in use.
+func (iv *Intervals) creds() (key, athlete string) {
+	key, athlete = getSetting(iv.db, "intervals_key"), getSetting(iv.db, "intervals_athlete")
+	if key == "" {
+		key = iv.envKey
+	}
+	if athlete == "" {
+		athlete = iv.envAthlete
+	}
+	return key, athlete
+}
+
+func (iv *Intervals) Enabled() bool {
+	key, athlete := iv.creds()
+	return key != "" && athlete != ""
+}
 
 func (iv *Intervals) get(ctx context.Context, path string, q url.Values, out any) error {
-	u := iv.base + "/api/v1/athlete/" + url.PathEscape(iv.athlete) + path + "?" + q.Encode()
+	key, athlete := iv.creds()
+	u := iv.base + "/api/v1/athlete/" + url.PathEscape(athlete) + path + "?" + q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return err
 	}
-	req.SetBasicAuth("API_KEY", iv.key)
+	req.SetBasicAuth("API_KEY", key)
 	resp, err := iv.http.Do(req)
 	if err != nil {
 		return err
@@ -133,7 +152,10 @@ func (iv *Intervals) Sync(ctx context.Context, from, to string) error {
 			return err
 		}
 	}
-	if _, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, "synced:"+from+":"+to, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
+	if _, err := tx.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, "synced:"+from+":"+to, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES ('intervals_last_sync', ?)`, time.Now().UTC().Format(time.RFC3339)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -144,17 +166,30 @@ func syncWindow(today time.Time) (time.Time, time.Time) {
 	return weekStart(today).AddDate(0, 0, -7), weekStart(today).AddDate(0, 0, 20)
 }
 
+// SyncRecent refreshes the window around today and records any error.
+func (iv *Intervals) SyncRecent(ctx context.Context, today time.Time) error {
+	if !iv.Enabled() {
+		return nil
+	}
+	from, to := syncWindow(today)
+	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	err := iv.Sync(sctx, from.Format(dateFmt), to.Format(dateFmt))
+	msg := ""
+	if err != nil {
+		log.Printf("intervals.icu sync: %v", err)
+		msg = err.Error()
+	}
+	_ = setSetting(iv.db, "intervals_last_error", msg)
+	return err
+}
+
 // Loop refreshes the recent window now and every 10 minutes.
 func (iv *Intervals) Loop(ctx context.Context, today func() time.Time) {
 	t := time.NewTicker(10 * time.Minute)
 	defer t.Stop()
 	for {
-		from, to := syncWindow(today())
-		sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		if err := iv.Sync(sctx, from.Format(dateFmt), to.Format(dateFmt)); err != nil {
-			log.Printf("intervals.icu sync: %v", err)
-		}
-		cancel()
+		_ = iv.SyncRecent(ctx, today())
 		select {
 		case <-ctx.Done():
 			return
@@ -176,7 +211,7 @@ func (iv *Intervals) EnsureWeek(ctx context.Context, start, today time.Time) {
 	}
 	key := "synced:" + start.Format(dateFmt) + ":" + end.Format(dateFmt)
 	var v string
-	if err := iv.db.QueryRow(`SELECT value FROM meta WHERE key=?`, key).Scan(&v); err == nil {
+	if err := iv.db.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&v); err == nil {
 		return
 	}
 	sctx, cancel := context.WithTimeout(ctx, 6*time.Second)

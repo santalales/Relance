@@ -1,0 +1,44 @@
+{{define "content"}}{{with .Data}}
+<header class="head"><h1>Settings</h1></header>
+
+<section class="card">
+  <h2>Appearance</h2>
+  <form method="post" action="/settings/theme" data-autosave data-theme-form class="seg" role="radiogroup" aria-label="Theme">
+    <label><input type="radio" name="theme" value="system"{{if eq .Theme "system"}} checked{{end}}><span>System</span></label>
+    <label><input type="radio" name="theme" value="light"{{if eq .Theme "light"}} checked{{end}}><span>Light</span></label>
+    <label><input type="radio" name="theme" value="dark"{{if eq .Theme "dark"}} checked{{end}}><span>Dark</span></label>
+  </form>
+</section>
+
+<section class="card" id="progress">
+  <h2>Progress exercises</h2>
+  <p class="sub">Which exercises from your routine appear in the Progress picker.</p>
+  {{if .Exercises}}<form method="post" action="/settings/progress" data-autosave>
+    <ul class="checks">{{range .Exercises}}<li><label><input type="checkbox" name="show" value="{{.ID}}"{{if .Visible}} checked{{end}}> {{.Name}} <span class="muted small">{{.Muscle}}</span></label></li>{{end}}</ul>
+    <noscript><button class="btn" type="submit">Save</button></noscript>
+  </form>{{else}}<p class="muted">Your routine has no exercises yet.</p>{{end}}
+</section>
+
+<section class="card" id="connections">
+  <h2>Connections</h2>
+  <div class="conn">
+    <div class="row"><b>intervals.icu</b><span class="{{if .IntervalsOn}}ok{{else}}muted{{end}}">{{if .IntervalsOn}}Connected{{else}}Not connected{{end}}</span></div>
+    {{if .LastSync}}<p class="sub">Last sync {{.LastSync}}{{if eq .Saved "intervals"}} · saved{{end}}</p>{{end}}
+    {{if .LastError}}<p class="error small">{{.LastError}}</p>{{end}}
+    <form method="post" action="/settings/intervals" class="stack">
+      <label class="field">Athlete ID <input name="athlete" value="{{.IntervalsAthlete}}" placeholder="i123456" autocomplete="off"></label>
+      <label class="field">API key <input name="key" type="password" placeholder="{{if .IntervalsKeySet}}Saved{{else}}Paste key{{end}}" autocomplete="off"></label>
+      <p class="sub">In intervals.icu: Settings → Developer Settings → API key. Your rides and planned workouts then show in Week.</p>
+      <button class="btn" type="submit">{{if .IntervalsOn}}Save and sync now{{else}}Connect{{end}}</button>
+      {{if and .IntervalsOn (not .IntervalsFromEnv)}}<button class="btn danger" type="submit" name="disconnect" value="1" data-confirm="Disconnect intervals.icu?">Disconnect</button>{{end}}
+    </form>
+  </div>
+  <div class="conn"><div class="row"><b>Strava</b><span class="muted">Not available yet</span></div></div>
+  <div class="conn"><div class="row"><b>Garmin Connect</b><span class="muted">Not available yet</span></div></div>
+</section>
+
+<section class="card">
+  <h2>Data</h2>
+  <a class="btn" href="/backup.db">Download a backup</a>
+</section>
+{{end}}{{end}}

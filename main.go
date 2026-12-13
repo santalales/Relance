@@ -37,7 +37,7 @@ type Config struct {
 	Passcode     string // APP_PASSCODE; empty disables the login screen (local use only)
 	Secret       string // APP_SECRET; signs the login cookie
 	TZ           string // TZ_NAME, default Asia/Jerusalem
-	IntervalsKey string // INTERVALS_API_KEY; empty disables the intervals.icu sync
+	IntervalsKey string // INTERVALS_API_KEY; can also be set in Settings
 	AthleteID    string // INTERVALS_ATHLETE_ID
 }
 
@@ -124,11 +124,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if app.iv.Enabled() {
-		go app.iv.Loop(ctx, app.today)
-	} else {
-		log.Print("INTERVALS_API_KEY not set: rides won't show in the week view")
-	}
+	go app.iv.Loop(ctx, app.today) // does nothing until intervals.icu is connected
 	if cfg.Passcode == "" {
 		log.Print("APP_PASSCODE not set: the app is open to anyone who can reach it")
 	}

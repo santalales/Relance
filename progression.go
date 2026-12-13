@@ -17,17 +17,17 @@ type Target struct {
 	Known bool // false when there is no history yet
 }
 
-// nextTarget applies double progression to the last session's sets:
-// keep the weight until every set matches the best set's reps (or the
-// exercise's rep_top), then add one step. rep_after_step restarts the reps
-// after a step, and max_kg caps the weight.
-func nextTarget(ex Exercise, last []SetRec) Target {
-	n := ex.Sets
-	if len(last) > 0 {
-		n = len(last)
+// nextTarget: keep the weight until every set reaches the target reps,
+// then add the exercise's weight step (never above max_kg). Lifts done at
+// bodyweight add a rep instead. History is per exercise across routines,
+// so a new routine continues where the old one left off.
+func nextTarget(se SessionExercise, last []SetRec) Target {
+	n := se.Sets
+	if n <= 0 {
+		n = 3
 	}
 	if len(last) == 0 {
-		return Target{Sets: n, Why: "No history yet"}
+		return Target{Sets: n, Reps: se.Reps, Why: "No history yet"}
 	}
 	top := 0.0
 	for _, s := range last {
@@ -44,31 +44,31 @@ func nextTarget(ex Exercise, last []SetRec) Target {
 			}
 		}
 	}
-	goal := best
-	if ex.RepTop > 0 {
-		goal = ex.RepTop
+	goal := se.Reps
+	if goal <= 0 {
+		goal = best
 	}
-	done := atTop == len(last)
+	done := atTop == len(last) && len(last) >= n
 	for _, s := range last {
 		if s.Kg == top && s.Reps < goal {
 			done = false
 		}
 	}
+	step := se.Exercise.StepKg
 	t := Target{Kg: top, Reps: goal, Sets: n, Known: true}
 	switch {
 	case top == 0 && done:
-		t.Reps = goal + 1
+		t.Reps = best + 1
 		t.Why = "All sets matched: +1 rep"
 	case top == 0:
-		t.Why = "Match your best set on all sets"
-	case done && ex.MaxKg > 0 && top+ex.StepKg > ex.MaxKg:
-		t.Why = fmt.Sprintf("At the %s kg cap: hold", kg(ex.MaxKg))
+		t.Why = fmt.Sprintf("Aim for %d on every set", goal)
+	case done && step == 0:
+		t.Why = "All sets hit: hold or add reps"
+	case done && se.MaxKg > 0 && top+step > se.MaxKg:
+		t.Why = fmt.Sprintf("At the %s kg cap: hold", kg(se.MaxKg))
 	case done:
-		t.Kg = top + ex.StepKg
-		if ex.RepAfterStep > 0 {
-			t.Reps = ex.RepAfterStep
-		}
-		t.Why = fmt.Sprintf("All sets hit %d: +%s kg", goal, kg(ex.StepKg))
+		t.Kg = top + step
+		t.Why = fmt.Sprintf("All sets hit %d: +%s kg", goal, kg(step))
 	case atTop < len(last):
 		t.Why = fmt.Sprintf("%d of %d sets at %s kg", atTop, len(last), kg(top))
 	default:
@@ -115,6 +115,9 @@ func setsText(sets []SetRec) string {
 
 func targetText(t Target) string {
 	if !t.Known {
+		if t.Reps > 0 {
+			return fmt.Sprintf("? × %d", t.Reps)
+		}
 		return "—"
 	}
 	w := kg(t.Kg)
@@ -124,49 +127,78 @@ func targetText(t Target) string {
 	return fmt.Sprintf("%s × %d", w, t.Reps)
 }
 
-// NextGym is the nearest planned gym session that isn't logged yet.
-type NextGym struct {
-	Session string
-	Date    time.Time
-}
-
 func weekStart(d time.Time) time.Time {
 	return d.AddDate(0, 0, -int(d.Weekday()))
 }
 
-// nextGym walks forward from today (up to two weeks) to the first planned
-// gym day whose session hasn't been logged in that day's week.
-func nextGym(db *sql.DB, today time.Time) (*NextGym, error) {
-	plan, err := weekPlan(db)
+// NextGym is the nearest session of the active routine still to do.
+type NextGym struct {
+	Session Session
+	Date    time.Time // zero when the session has no fixed days ("any day this week")
+	Overdue bool      // a planned day earlier this week was missed
+}
+
+// nextGym finds the nearest session still to do. Sessions with planned days
+// are due on those days until the week's count of that session catches up
+// with the planned days so far. Sessions without days are due any day
+// while the week's count is below times-per-week. Workouts are counted by
+// session name, so a routine change mid-week keeps the count.
+func nextGym(db *sql.DB, r *Routine, today time.Time) (*NextGym, error) {
+	if r == nil || len(r.Sessions) == 0 {
+		return nil, nil
+	}
+	ws := weekStart(today)
+	logged, err := workoutsBetween(db, ws.Format(dateFmt), ws.AddDate(0, 0, 13).Format(dateFmt))
 	if err != nil {
 		return nil, err
 	}
-	logged, err := workoutsBetween(db, weekStart(today).Format(dateFmt), weekStart(today).AddDate(0, 0, 20).Format(dateFmt))
-	if err != nil {
-		return nil, err
-	}
-	doneInWeek := func(session string, d time.Time) bool {
-		ws := weekStart(d)
+	doneIn := func(name string, weekOf time.Time) int {
+		n, w := 0, weekStart(weekOf)
 		for i := 0; i < 7; i++ {
-			for _, s := range logged[ws.AddDate(0, 0, i).Format(dateFmt)] {
-				if s == session {
-					return true
+			for _, wk := range logged[w.AddDate(0, 0, i).Format(dateFmt)] {
+				if strings.EqualFold(wk.SessionName, name) {
+					n++
 				}
 			}
 		}
-		return false
+		return n
 	}
+	plannedUpTo := func(s Session, d time.Time) int {
+		n := 0
+		for _, day := range s.Days {
+			if day <= int(d.Weekday()) {
+				n++
+			}
+		}
+		return n
+	}
+	// Today first: a dated session due today, else an undated one still open this week.
 	for i := 0; i < 14; i++ {
 		d := today.AddDate(0, 0, i)
-		for _, it := range plan[int(d.Weekday())] {
-			if (it == "upper" || it == "lower") && !doneInWeek(it, d) {
-				return &NextGym{Session: it, Date: d}, nil
+		for _, s := range r.Sessions {
+			if len(s.Days) > 0 && hasDay(s.Days, int(d.Weekday())) && doneIn(s.Name, d) < plannedUpTo(s, d) {
+				return &NextGym{Session: s, Date: d}, nil
+			}
+		}
+		if i == 0 {
+			for _, s := range r.Sessions {
+				if len(s.Days) > 0 && doneIn(s.Name, today) < plannedUpTo(s, today) {
+					return &NextGym{Session: s, Date: today, Overdue: true}, nil
+				}
+			}
+			var pick *Session
+			for k := range r.Sessions {
+				s := &r.Sessions[k]
+				if len(s.Days) == 0 && doneIn(s.Name, today) < s.PerWeek {
+					if pick == nil || doneIn(s.Name, today) < doneIn(pick.Name, today) {
+						pick = s
+					}
+				}
+			}
+			if pick != nil {
+				return &NextGym{Session: *pick}, nil
 			}
 		}
 	}
 	return nil, nil
 }
-
-var sessionLabel = map[string]string{"upper": "Upper body", "lower": "Lower body"}
-var habitLabel = map[string]string{"physio": "Physio", "foam": "Foam roller", "stretch": "Stretch"}
-var habitKeys = []string{"physio", "foam", "stretch"}

@@ -16,5 +16,6 @@
 {{if .Sessions}}<section class="card">
   <table class="list">{{range .Sessions}}<tr><td>{{.Date}}</td><td>{{.Sets}}</td></tr>{{end}}</table>
 </section>{{end}}
-{{else}}<p class="muted">No exercises yet.</p>{{end}}
+{{else if .AllHidden}}<section class="card"><p class="muted">Every exercise is hidden. Choose which to show in <a href="/settings#progress">Settings</a>.</p></section>
+{{else}}<section class="card"><p class="muted">Add exercises to your <a href="/routine">routine</a> to see their progress here.</p></section>{{end}}
 {{end}}{{end}}

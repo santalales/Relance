@@ -5,7 +5,13 @@ A small, fast personal training tracker that installs on an iPhone home screen.
 - **Today**: tick Physio, Foam roller and Stretch with one tap, and see the next planned gym session with a target for every exercise.
 - **Log**: a gym session form pre-filled with the targets; change what differs and save.
 - **Week**: Sunday to Saturday, like the intervals.icu calendar: rides (done and planned) from intervals.icu, gym sessions and recovery ticks, against the weekly plan.
-- **Progress**: pick any exercise and see its heaviest set per session over time.
+- **Progress**: pick an exercise from your routine and see its heaviest set per session over time.
+- **Routine**: build sessions from an exercise library grouped by main muscle, set sets, target reps and an optional weight cap, and choose how many times a week (and optionally which days) for each session and each recovery item (physio, foam roller, stretch, or your own).
+- **Settings**: light, dark or system theme; which exercises appear in Progress; connections (intervals.icu now, Strava and Garmin later); backup download.
+
+## Routine changes keep your history
+
+A routine is never changed once it's in use. "Edit routine" works on a copy; "Save and use from today" archives the old version (with an end date) and starts the new one. Workouts stay linked to the session they were done under, so old weeks still show what was planned then, and an exercise's history (and its next target) carries over to any routine that includes it.
 
 Stack: Go (standard library HTTP server and HTML templates), SQLite (`modernc.org/sqlite`, pure Go), plain CSS and ~50 lines of JavaScript, a web app manifest and a service worker. Caddy adds HTTPS. Everything is open source; one binary and one database file.
 
@@ -21,7 +27,7 @@ With no `APP_PASSCODE` the app has no login screen, so only do that on your own 
 
 ## Progression rule
 
-For each exercise: keep the weight until every set matches your best set's reps, then add one step (2.5 kg by default, 2 kg on dumbbells, 1.25 kg on cables). Front Squat builds to 6 reps before adding weight, restarts at 4 reps after a step, and never goes above 80 kg. These live in the `exercises` table (`step_kg`, `rep_top`, `rep_after_step`, `max_kg`).
+For each exercise in a session: keep the weight until every set reaches the target reps, then add the exercise's weight step (2.5 kg by default, 2 kg on dumbbells, 1.25 kg on cables), never above the optional max kg. Bodyweight lifts add a rep instead.
 
 ## Deploy (free, always on)
 
@@ -33,10 +39,11 @@ Any Linux server with Docker works. Oracle Cloud's Always Free tier is a good fi
 4. **App**:
    ```sh
    git clone <this repo> training && cd training
-   cp .env.example .env && nano .env      # DOMAIN, APP_PASSCODE, APP_SECRET, INTERVALS_API_KEY
+   cp .env.example .env && nano .env      # DOMAIN, APP_PASSCODE, APP_SECRET
    docker compose up -d --build
    ```
 5. **iPhone**: open `https://<your domain>` in Safari, sign in, then Share → Add to Home Screen.
+6. **intervals.icu**: in the app, Settings → Connections, paste your athlete ID and API key.
 
 Update after a change: `git pull && docker compose up -d --build`.
 
@@ -52,18 +59,20 @@ Signed in, `https://<your domain>/backup.db` downloads a copy too. A daily host 
 
 ## Importing sets
 
-`training -import-csv file.csv` imports rows of `date,session,exercise,set,weight_kg,reps,session_rpe` (session is `Upper` or `Lower`). Existing sessions are left alone.
+`training -import-csv file.csv` imports rows of `date,session,exercise,set,weight_kg,reps,session_rpe`. The session name is matched to a session of the routine in force on that date (`Upper` matches `Upper body`). Existing workouts are left alone.
 
 ## Layout
 
 | File | What it does |
 |---|---|
 | `main.go` | config, startup, flags |
-| `db.go` | schema, seed data, CSV import |
+| `db.go` | migrations, exercise library, seed routine, CSV import |
 | `store.go` | queries |
 | `progression.go` | next-target rule, next gym session |
 | `intervals.go` | intervals.icu sync into a local cache (every 10 min) |
 | `handlers.go` | routes and pages |
+| `routine.go` | routine versions (draft, active, archived) and the builder |
+| `settings.go` | theme, Progress exercises, connections |
 | `chart.go` | server-side SVG chart |
 | `auth.go` | passcode login, signed cookie |
 | `templates/`, `static/` | HTML, CSS, JS, manifest, service worker, icons |

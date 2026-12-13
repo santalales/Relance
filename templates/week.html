@@ -12,7 +12,7 @@
     <div class="dc">
       {{range .Acts}}<div class="act{{if .Planned}} plan{{end}}"><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></div>{{end}}
       <div class="chips">
-        {{range .Chips}}{{if eq .Kind "gym"}}<a class="chip gym{{if .Done}} on{{end}}{{if .Planned}} planned{{end}}" href="{{.URL}}">{{.Label}}</a>{{else}}<button type="button" class="chip habit{{if .Done}} on{{end}}{{if .Planned}} planned{{end}}"{{if .Toggle}} data-date="{{.Date}}" data-habit="{{.Key}}"{{else}} disabled{{end}} aria-pressed="{{if .Done}}true{{else}}false{{end}}">{{.Label}}</button>{{end}}{{end}}
+        {{range .Chips}}{{if eq .Kind "gym"}}<a class="chip gym{{if .Done}} on{{end}}{{if .Planned}} planned{{end}}" href="{{.URL}}">{{.Label}}</a>{{else}}<button type="button" class="chip{{if .Done}} on{{end}}{{if .Planned}} planned{{end}}"{{if .Toggle}} data-date="{{.Date}}" data-item="{{.ItemID}}"{{else}} disabled{{end}} aria-pressed="{{if .Done}}true{{else}}false{{end}}">{{.Label}}</button>{{end}}{{end}}
       </div>
     </div>
   </li>{{end}}

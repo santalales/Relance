@@ -1,27 +1,29 @@
 {{define "content"}}{{with .Data}}
 <header class="head"><h1>{{.DateLabel}}</h1></header>
 
-<section class="rtogs" aria-label="Recovery today">
-  {{range .Habits}}<button type="button" class="rtog{{if .Done}} on{{end}}" data-date="{{.Date}}" data-habit="{{.Key}}" aria-pressed="{{if .Done}}true{{else}}false{{end}}">
+{{if .NoRoutine}}<section class="card"><p>No routine yet.</p><a class="btn primary" href="/routine">Create your routine</a></section>{{end}}
+
+{{if .Recovery}}<section class="rtogs" aria-label="Recovery today">
+  {{range .Recovery}}<button type="button" class="rtog{{if .Done}} on{{end}}" data-date="{{.Date}}" data-item="{{.ItemID}}" aria-pressed="{{if .Done}}true{{else}}false{{end}}">
     <span class="tick" aria-hidden="true"></span>
     <span class="hl">{{.Label}}</span>
-    {{if .Planned}}<span class="tag">planned</span>{{end}}
+    <span class="tag">{{.Count}}/{{.PerWeek}} this week{{if .Planned}} · planned{{end}}</span>
   </button>{{end}}
-</section>
+</section>{{end}}
 
 {{if .Acts}}<section class="card">
   {{range .Acts}}<div class="act{{if .Planned}} plan{{end}}"><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></div>{{end}}
 </section>{{end}}
 
 {{with .Next}}<section class="card">
-  <div class="row"><h2>{{.Label}}</h2><span class="muted">{{.When}}</span></div>
-  <table class="ex">
+  <div class="row"><h2>{{.Label}}</h2><span class="{{if .Overdue}}warn{{else}}muted{{end}}">{{.When}}</span></div>
+  {{if .Rows}}<table class="ex">
     <thead><tr><th>Exercise</th><th>Next</th></tr></thead>
     <tbody>{{range .Rows}}<tr>
       <td>{{.Name}}<span class="sub">Last: {{.Last}}</span></td>
       <td class="next">{{.Next}}<span class="sub">{{.Why}}</span></td>
     </tr>{{end}}</tbody>
-  </table>
+  </table>{{else}}<p class="muted">No exercises in this session yet.</p>{{end}}
   <a class="btn primary" href="{{.URL}}">Log this session</a>
-</section>{{else}}<section class="card"><p class="muted">No gym session planned in the next two weeks.</p></section>{{end}}
+</section>{{end}}
 {{end}}{{end}}

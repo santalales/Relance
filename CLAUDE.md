@@ -5,9 +5,12 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 ## What matters to Roy
 - Fast and minimal. No extra panels, summaries or numbers he didn't ask for. iPhone home-screen web app first.
 - Open source and free hosting only.
-- Recovery items (physio, foam roller, stretch) are ticked per day. Gym and physio are separate items, even on gym days.
-- "Next gym session" shows only the nearest planned session that isn't logged yet in that week.
-- Progress: one chart for the exercise picked from a list.
+- Recovery items (physio, foam roller, stretch, or his own) are ticked per day. Gym and physio are separate items, even on gym days.
+- "Next gym session" shows only the nearest session still to do (overdue first, then planned days, then "any day" sessions).
+- Progress: one chart for the exercise picked from a list; the list comes from the active routine, filtered in Settings.
+- Exercises are grouped by one main muscle only (no secondary muscles).
+- Never lose history when the routine changes: routines are versioned (draft → active → archived); workouts link to the session they were done under; exercise history is per library exercise across routines. Only the draft is editable (`inDraft`).
+- Schema changes go in a new entry in `migrations` (db.go); never edit a released one.
 - Front squat stays light (70–80 kg, 3–6 reps) because of his back. Never suggest heavy back squats or deadlifts.
 
 ## Stack and rules
