@@ -189,3 +189,28 @@ h3 { font-size: 16px; margin: 0; font-weight: 600; }
 .field > :first-child { white-space: nowrap; }
 .field input, .field select { flex: 1; min-width: 0; }
 .grp summary { align-items: center; }
+
+/* Types and schedules */
+.head.between { justify-content: space-between; }
+.kindnav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; }
+.kindnav a { flex: none; font-size: 14px; font-weight: 600; padding: 7px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--fg); }
+.seg.two { grid-template-columns: 1fr 1fr; }
+.sched-days .only-week, .sched-week .only-days { display: none; }
+.mini.wide { width: 100%; text-align: left; }
+.lists summary { cursor: pointer; font-weight: 600; }
+.lists .list-block { margin-top: 10px; }
+.lists h3 { font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+.lists li span + span { text-align: right; }
+
+/* Progress exercise manager */
+.pchosen { display: flex; flex-wrap: wrap; gap: 6px; }
+.pchosen .chip span { margin-left: 4px; opacity: .7; }
+.search { font: inherit; width: 100%; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+.cats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.cat { flex: none; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.cat.on { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.results { max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; }
+.result { display: flex; justify-content: space-between; align-items: center; width: 100%; font: inherit; text-align: left; padding: 11px 12px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+.result:first-child { border-top: 0; }
+.result.filtered { display: none; }
+.result[hidden] { display: none; }

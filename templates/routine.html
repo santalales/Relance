@@ -1,19 +1,18 @@
 {{define "content"}}{{with .Data}}
-<header class="head"><h1>Routine</h1></header>
+<header class="head between"><h1>Routine</h1>{{with .Routine}}<span class="muted small">{{$.Data.Weeks}}</span>{{end}}</header>
 {{if .Draft}}<section class="card notice"><p>You have changes that aren't in use yet.</p><a class="btn primary" href="/routine/edit">Continue editing</a></section>{{end}}
-{{with .Routine}}
-<section class="card"><div class="row"><h2>{{.Name}}</h2><span class="muted small">{{$.Data.Weeks}}</span></div></section>
+{{with .Routine}}<p class="muted">{{.Name}}</p>{{end}}
+{{range .Groups}}{{if .Sessions}}
+<h2 class="sect">{{.Label}}</h2>
 {{range .Sessions}}<section class="card">
-  <div class="row"><h3>{{.Name}}</h3><span class="muted small">{{.PerWeek}}× a week · {{daysText .Days}}</span></div>
-  {{if .Exercises}}<ul class="plain">{{range .Exercises}}<li><span>{{.Exercise.Name}}</span><span class="muted">{{.Sets}} × {{.Reps}}{{if .MaxKg}} · max {{kg .MaxKg}} kg{{end}}</span></li>{{end}}</ul>{{else}}<p class="muted">No exercises.</p>{{end}}
+  <div class="row"><h3>{{.Name}}</h3><span class="muted small">{{schedule .}}</span></div>
+  {{if .Exercises}}<ul class="plain">{{range .Exercises}}<li><span>{{.Exercise.Name}}</span><span class="muted">{{if eq .Exercise.Kind "gym"}}{{.Sets}} × {{.Reps}}{{if .MaxKg}} · max {{kg .MaxKg}} kg{{end}}{{else}}{{.Dose}}{{end}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No exercises listed.</p>{{end}}
 </section>{{end}}
-{{if .Recovery}}<section class="card"><h3>Recovery</h3>
-  <ul class="plain">{{range .Recovery}}<li><span>{{.Name}}</span><span class="muted">{{.PerWeek}}× a week · {{daysText .Days}}</span></li>{{end}}</ul>
-</section>{{end}}
-{{else}}<section class="card"><p class="muted">No routine yet.</p></section>{{end}}
+{{end}}{{end}}
+{{if not .Routine}}<section class="card"><p class="muted">No routine yet.</p></section>{{end}}
 {{if not .Draft}}<form method="post" action="/routine/draft"><button class="btn primary" type="submit">{{if .Routine}}Edit routine{{else}}Create routine{{end}}</button></form>{{end}}
 {{if .Past}}<section class="card"><h3>Previous routines</h3>
   <ul class="plain">{{range .Past}}<li><span>{{.Name}}</span><span class="muted small">{{.Span}}</span></li>{{end}}</ul>
-  <p class="sub">Sessions logged under them stay in Week and Progress.</p>
+  <p class="sub">Everything logged under them stays in Week and Progress.</p>
 </section>{{end}}
 {{end}}{{end}}

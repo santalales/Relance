@@ -10,11 +10,11 @@ import (
 const dateFmt = "2006-01-02"
 
 type Exercise struct {
-	ID           int64
-	Name         string
-	Muscle       string
-	StepKg       float64
-	HideProgress bool
+	ID     int64
+	Name   string
+	Kind   string
+	Muscle string
+	StepKg float64
 }
 
 type SessionExercise struct {
@@ -24,26 +24,33 @@ type SessionExercise struct {
 	Sets     int
 	Reps     int
 	MaxKg    float64
+	Dose     string
 }
 
 type Session struct {
 	ID        int64
 	RoutineID int64
+	Kind      string
 	Name      string
 	Position  int
+	Schedule  string // "week" (PerWeek times, any days) or "days"
 	PerWeek   int
 	Days      []int
 	Exercises []SessionExercise
 }
 
-type RecoveryPlan struct {
-	ID       int64 // routine_recovery id
-	ItemID   int64
-	Name     string
-	Position int
-	PerWeek  int
-	Days     []int
+// Target is how many times a week the session should be done.
+func (s Session) Target() int {
+	if s.Schedule == "days" {
+		return len(s.Days)
+	}
+	return s.PerWeek
 }
+
+// PlannedOn reports whether the session is planned on a weekday.
+func (s Session) PlannedOn(wd int) bool { return s.Schedule == "days" && hasDay(s.Days, wd) }
+
+func (s Session) IsGym() bool { return s.Kind == "gym" }
 
 type Routine struct {
 	ID       int64
@@ -52,7 +59,20 @@ type Routine struct {
 	Start    string
 	End      string
 	Sessions []Session
-	Recovery []RecoveryPlan
+}
+
+// Of returns the routine's sessions of one kind.
+func (r *Routine) Of(kind string) []Session {
+	if r == nil {
+		return nil
+	}
+	var out []Session
+	for _, s := range r.Sessions {
+		if s.Kind == kind {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 type SetRec struct {
@@ -97,16 +117,15 @@ func hasDay(days []int, d int) bool {
 
 func scanExercise(sc interface{ Scan(...any) error }) (Exercise, error) {
 	var e Exercise
-	var hide int
-	err := sc.Scan(&e.ID, &e.Name, &e.Muscle, &e.StepKg, &hide)
-	e.HideProgress = hide != 0
+	err := sc.Scan(&e.ID, &e.Name, &e.Kind, &e.Muscle, &e.StepKg)
 	return e, err
 }
 
-const exerciseCols = `e.id, e.name, e.muscle, e.step_kg, e.hide_progress`
+const exerciseCols = `e.id, e.name, e.kind, e.muscle, e.step_kg`
 
-func libraryExercises(db *sql.DB) ([]Exercise, error) {
-	rows, err := db.Query(`SELECT ` + exerciseCols + ` FROM exercises e ORDER BY e.name`)
+// libraryExercises lists the library for one kind, by name.
+func libraryExercises(db *sql.DB, kind string) ([]Exercise, error) {
+	rows, err := db.Query(`SELECT `+exerciseCols+` FROM exercises e WHERE e.kind=? ORDER BY e.name COLLATE NOCASE`, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +145,7 @@ func exerciseByID(db *sql.DB, id int64) (Exercise, error) {
 	return scanExercise(db.QueryRow(`SELECT `+exerciseCols+` FROM exercises e WHERE e.id=?`, id))
 }
 
-// loadRoutine fills a routine's sessions (with exercises) and recovery plan.
+// loadRoutine fills a routine with its sessions and their exercises.
 func loadRoutine(db *sql.DB, where string, args ...any) (*Routine, error) {
 	r := &Routine{}
 	var start, end sql.NullString
@@ -140,14 +159,14 @@ func loadRoutine(db *sql.DB, where string, args ...any) (*Routine, error) {
 	}
 	r.Start, r.End = start.String, end.String
 
-	rows, err := db.Query(`SELECT id, name, position, per_week, days FROM sessions WHERE routine_id=? ORDER BY position, id`, r.ID)
+	rows, err := db.Query(`SELECT id, kind, name, position, schedule, per_week, days FROM sessions WHERE routine_id=? ORDER BY position, id`, r.ID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		s := Session{RoutineID: r.ID}
 		var days string
-		if err := rows.Scan(&s.ID, &s.Name, &s.Position, &s.PerWeek, &days); err != nil {
+		if err := rows.Scan(&s.ID, &s.Kind, &s.Name, &s.Position, &s.Schedule, &s.PerWeek, &days); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -156,41 +175,24 @@ func loadRoutine(db *sql.DB, where string, args ...any) (*Routine, error) {
 	}
 	rows.Close()
 	for i := range r.Sessions {
-		rows, err := db.Query(`SELECT se.id, se.position, se.sets, se.reps, coalesce(se.max_kg, 0), `+exerciseCols+`
+		rows, err := db.Query(`SELECT se.id, se.position, se.sets, se.reps, coalesce(se.max_kg, 0), se.dose, `+exerciseCols+`
 			FROM session_exercises se JOIN exercises e ON e.id = se.exercise_id WHERE se.session_id=? ORDER BY se.position, se.id`, r.Sessions[i].ID)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
 			var se SessionExercise
-			var hide int
-			if err := rows.Scan(&se.ID, &se.Position, &se.Sets, &se.Reps, &se.MaxKg,
-				&se.Exercise.ID, &se.Exercise.Name, &se.Exercise.Muscle, &se.Exercise.StepKg, &hide); err != nil {
+			if err := rows.Scan(&se.ID, &se.Position, &se.Sets, &se.Reps, &se.MaxKg, &se.Dose,
+				&se.Exercise.ID, &se.Exercise.Name, &se.Exercise.Kind, &se.Exercise.Muscle, &se.Exercise.StepKg); err != nil {
 				rows.Close()
 				return nil, err
 			}
-			se.Exercise.HideProgress = hide != 0
 			r.Sessions[i].Exercises = append(r.Sessions[i].Exercises, se)
 		}
 		rows.Close()
 	}
 
-	rows, err = db.Query(`SELECT rr.id, rr.item_id, ri.name, rr.position, rr.per_week, rr.days
-		FROM routine_recovery rr JOIN recovery_items ri ON ri.id = rr.item_id WHERE rr.routine_id=? ORDER BY rr.position, rr.id`, r.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var p RecoveryPlan
-		var days string
-		if err := rows.Scan(&p.ID, &p.ItemID, &p.Name, &p.Position, &p.PerWeek, &days); err != nil {
-			return nil, err
-		}
-		p.Days = parseDays(days)
-		r.Recovery = append(r.Recovery, p)
-	}
-	return r, rows.Err()
+	return r, nil
 }
 
 func activeRoutine(db *sql.DB) (*Routine, error) { return loadRoutine(db, `status='active'`) }
@@ -280,8 +282,12 @@ type Workout struct {
 	Date        string
 	SessionID   int64
 	SessionName string
+	Kind        string
 	RPE         int
 }
+
+// key identifies a session across routine versions: kind and name.
+func sessionKey(kind, name string) string { return kind + "|" + strings.ToLower(name) }
 
 func workoutOn(db *sql.DB, date string, sessionID int64) (*Workout, map[int64][]SetRec, error) {
 	w := &Workout{Date: date, SessionID: sessionID}
@@ -350,7 +356,7 @@ func saveWorkout(db *sql.DB, date string, sessionID int64, rpe int, sets map[int
 
 // workoutsBetween returns the workouts logged from..to inclusive, by date.
 func workoutsBetween(db *sql.DB, from, to string) (map[string][]Workout, error) {
-	rows, err := db.Query(`SELECT w.id, w.date, w.session_id, s.name, coalesce(w.rpe,0) FROM workouts w JOIN sessions s ON s.id = w.session_id
+	rows, err := db.Query(`SELECT w.id, w.date, w.session_id, s.name, s.kind, coalesce(w.rpe,0) FROM workouts w JOIN sessions s ON s.id = w.session_id
 		WHERE w.date BETWEEN ? AND ? ORDER BY w.date, s.position`, from, to)
 	if err != nil {
 		return nil, err
@@ -359,7 +365,7 @@ func workoutsBetween(db *sql.DB, from, to string) (map[string][]Workout, error) 
 	out := map[string][]Workout{}
 	for rows.Next() {
 		var w Workout
-		if err := rows.Scan(&w.ID, &w.Date, &w.SessionID, &w.SessionName, &w.RPE); err != nil {
+		if err := rows.Scan(&w.ID, &w.Date, &w.SessionID, &w.SessionName, &w.Kind, &w.RPE); err != nil {
 			return nil, err
 		}
 		out[w.Date] = append(out[w.Date], w)
@@ -367,39 +373,48 @@ func workoutsBetween(db *sql.DB, from, to string) (map[string][]Workout, error) 
 	return out, rows.Err()
 }
 
-// recoveryBetween returns date -> item id -> done, for from..to inclusive.
-func recoveryBetween(db *sql.DB, from, to string) (map[string]map[int64]bool, error) {
-	rows, err := db.Query(`SELECT date, item_id FROM recovery_log WHERE date BETWEEN ? AND ?`, from, to)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]map[int64]bool{}
-	for rows.Next() {
-		var d string
-		var id int64
-		if err := rows.Scan(&d, &id); err != nil {
-			return nil, err
-		}
-		if out[d] == nil {
-			out[d] = map[int64]bool{}
-		}
-		out[d][id] = true
-	}
-	return out, rows.Err()
-}
-
-// toggleRecovery flips an item for a date and returns the new state.
-func toggleRecovery(db *sql.DB, date string, itemID int64) (bool, error) {
-	res, err := db.Exec(`DELETE FROM recovery_log WHERE date=? AND item_id=?`, date, itemID)
+// toggleDone marks a non-gym session done (or not) on a date and returns the new state.
+func toggleDone(db *sql.DB, date string, sessionID int64) (bool, error) {
+	res, err := db.Exec(`DELETE FROM workouts WHERE date=? AND session_id=?`, date, sessionID)
 	if err != nil {
 		return false, err
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
 		return false, nil
 	}
-	_, err = db.Exec(`INSERT INTO recovery_log (date, item_id) VALUES (?,?)`, date, itemID)
+	_, err = db.Exec(`INSERT INTO workouts (date, session_id) VALUES (?,?)`, date, sessionID)
 	return err == nil, err
+}
+
+// --- Progress list ---
+
+func progressList(db *sql.DB) ([]Exercise, error) {
+	rows, err := db.Query(`SELECT ` + exerciseCols + ` FROM progress_exercises p JOIN exercises e ON e.id = p.exercise_id ORDER BY p.position`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Exercise
+	for rows.Next() {
+		e, err := scanExercise(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func progressAdd(db *sql.DB, exID int64) error {
+	_, err := db.Exec(`INSERT INTO progress_exercises (exercise_id, position)
+		SELECT id, (SELECT coalesce(max(position),0)+1 FROM progress_exercises) FROM exercises WHERE id=? AND kind='gym'
+		ON CONFLICT(exercise_id) DO NOTHING`, exID)
+	return err
+}
+
+func progressRemove(db *sql.DB, exID int64) error {
+	_, err := db.Exec(`DELETE FROM progress_exercises WHERE exercise_id=?`, exID)
+	return err
 }
 
 type Activity struct {

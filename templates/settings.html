@@ -12,11 +12,17 @@
 
 <section class="card" id="progress">
   <h2>Progress exercises</h2>
-  <p class="sub">Which exercises from your routine appear in the Progress picker.</p>
-  {{if .Exercises}}<form method="post" action="/settings/progress" data-autosave>
-    <ul class="checks">{{range .Exercises}}<li><label><input type="checkbox" name="show" value="{{.ID}}"{{if .Visible}} checked{{end}}> {{.Name}} <span class="muted small">{{.Muscle}}</span></label></li>{{end}}</ul>
-    <noscript><button class="btn" type="submit">Save</button></noscript>
-  </form>{{else}}<p class="muted">Your routine has no exercises yet.</p>{{end}}
+  <p class="sub">Tap one to remove it. Search or browse to add.</p>
+  <form method="post" action="/settings/progress" class="chips pchosen" data-progress>
+    {{range .Chosen}}<button type="submit" class="chip on" name="remove" value="{{.ID}}" aria-label="Remove {{.Name}}">{{.Name}} <span aria-hidden="true">✕</span></button>{{end}}
+  </form>
+  <input type="search" class="search" placeholder="Search exercises" aria-label="Search exercises" data-search autocomplete="off">
+  <div class="cats" role="group" aria-label="Category">
+    <button type="button" class="cat on" data-cat="">All</button>{{range .Categories}}<button type="button" class="cat" data-cat="{{.Key}}">{{.Label}}</button>{{end}}
+  </div>
+  <form method="post" action="/settings/progress" class="results" data-progress>
+    {{range .Library}}<button type="submit" class="result" name="add" value="{{.ID}}" data-name="{{.Name}}" data-cat="{{.Category}}"{{if .Chosen}} hidden{{end}}><span>{{.Name}}</span><span class="muted small">{{.Muscle}}</span></button>{{end}}
+  </form>
 </section>
 
 <section class="card" id="connections">

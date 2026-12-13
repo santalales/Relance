@@ -2,13 +2,10 @@ package main
 
 import (
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
-
-var themes = []string{"system", "light", "dark"}
 
 func (a *App) theme() string {
 	t := getSetting(a.db, "theme")
@@ -18,17 +15,19 @@ func (a *App) theme() string {
 	return "system"
 }
 
-type progressPick struct {
-	ID      int64
-	Name    string
-	Muscle  string
-	Visible bool
+type searchEx struct {
+	ID       int64
+	Name     string
+	Muscle   string
+	Category string
+	Chosen   bool
 }
 
 type settingsData struct {
 	Theme            string
-	Themes           []string
-	Exercises        []progressPick
+	Chosen           []Exercise
+	Library          []searchEx
+	Categories       []struct{ Key, Label string }
 	IntervalsOn      bool
 	IntervalsAthlete string
 	IntervalsKeySet  bool
@@ -38,38 +37,28 @@ type settingsData struct {
 	Saved            string
 }
 
-// routineExercises lists the active routine's exercises once each, legs first.
-func routineExercises(r *Routine) []Exercise {
-	if r == nil {
-		return nil
-	}
-	seen := map[int64]bool{}
-	var out []Exercise
-	for _, s := range r.Sessions {
-		for _, se := range s.Exercises {
-			if !seen[se.Exercise.ID] {
-				seen[se.Exercise.ID] = true
-				out = append(out, se.Exercise)
-			}
-		}
-	}
-	order := map[string]int{}
-	for i, m := range muscles {
-		order[m] = i
-	}
-	sort.SliceStable(out, func(i, j int) bool { return order[out[i].Muscle] < order[out[j].Muscle] })
-	return out
-}
-
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
-	act, err := activeRoutine(a.db)
+	d := settingsData{Theme: a.theme(), Saved: r.FormValue("saved")}
+	chosen, err := progressList(a.db)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
-	d := settingsData{Theme: a.theme(), Themes: themes, Saved: r.FormValue("saved")}
-	for _, e := range routineExercises(act) {
-		d.Exercises = append(d.Exercises, progressPick{ID: e.ID, Name: e.Name, Muscle: e.Muscle, Visible: !e.HideProgress})
+	d.Chosen = chosen
+	isChosen := map[int64]bool{}
+	for _, e := range chosen {
+		isChosen[e.ID] = true
+	}
+	lib, err := libraryExercises(a.db, "gym")
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	for _, e := range lib {
+		d.Library = append(d.Library, searchEx{ID: e.ID, Name: e.Name, Muscle: e.Muscle, Category: categoryOf(e.Muscle), Chosen: isChosen[e.ID]})
+	}
+	for _, c := range categories {
+		d.Categories = append(d.Categories, struct{ Key, Label string }{c.Key, c.Label})
 	}
 	key, athlete := a.iv.creds()
 	d.IntervalsOn = key != "" && athlete != ""
@@ -96,30 +85,19 @@ func (a *App) settingsRoutes(mux *http.ServeMux) {
 		}
 		done204(w, r, "/settings")
 	})
+	// Add or remove one exercise from the Progress list.
 	mux.HandleFunc("POST /settings/progress", func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseForm()
-		act, err := activeRoutine(a.db)
+		var err error
+		if id, perr := strconv.ParseInt(r.FormValue("add"), 10, 64); perr == nil {
+			err = progressAdd(a.db, id)
+		} else if id, perr := strconv.ParseInt(r.FormValue("remove"), 10, 64); perr == nil {
+			err = progressRemove(a.db, id)
+		}
 		if err != nil {
 			a.fail(w, err)
 			return
 		}
-		show := map[int64]bool{}
-		for _, v := range r.Form["show"] {
-			if id, err := strconv.ParseInt(v, 10, 64); err == nil {
-				show[id] = true
-			}
-		}
-		for _, e := range routineExercises(act) {
-			hide := 1
-			if show[e.ID] {
-				hide = 0
-			}
-			if _, err := a.db.Exec(`UPDATE exercises SET hide_progress=? WHERE id=?`, hide, e.ID); err != nil {
-				a.fail(w, err)
-				return
-			}
-		}
-		done204(w, r, "/settings")
+		done204(w, r, "/settings#progress")
 	})
 	mux.HandleFunc("POST /settings/intervals", func(w http.ResponseWriter, r *http.Request) {
 		if r.FormValue("disconnect") == "1" {

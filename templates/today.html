@@ -3,13 +3,17 @@
 
 {{if .NoRoutine}}<section class="card"><p>No routine yet.</p><a class="btn primary" href="/routine">Create your routine</a></section>{{end}}
 
-{{if .Recovery}}<section class="rtogs" aria-label="Recovery today">
-  {{range .Recovery}}<button type="button" class="rtog{{if .Done}} on{{end}}" data-date="{{.Date}}" data-item="{{.ItemID}}" aria-pressed="{{if .Done}}true{{else}}false{{end}}">
+{{if .Ticks}}<section class="rtogs" aria-label="Done today">
+  {{range .Ticks}}<button type="button" class="rtog{{if .Done}} on{{end}}" data-date="{{.Date}}" data-session="{{.SessionID}}" aria-pressed="{{if .Done}}true{{else}}false{{end}}">
     <span class="tick" aria-hidden="true"></span>
     <span class="hl">{{.Label}}</span>
-    <span class="tag">{{.Count}}/{{.PerWeek}} this week{{if .Planned}} · planned{{end}}</span>
+    <span class="tag">{{.Count}}/{{.Target}} this week{{if .Planned}} · today{{end}}</span>
   </button>{{end}}
-</section>{{end}}
+</section>
+<details class="card lists"><summary>Exercise lists</summary>
+  {{range .Ticks}}{{if .Items}}<div class="list-block"><h3>{{.Label}}</h3>
+    <ul class="plain">{{range .Items}}<li><span>{{.Exercise.Name}}</span><span class="muted">{{.Dose}}</span></li>{{end}}</ul></div>{{end}}{{end}}
+</details>{{end}}
 
 {{if .Acts}}<section class="card">
   {{range .Acts}}<div class="act{{if .Planned}} plan{{end}}"><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></div>{{end}}

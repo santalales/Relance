@@ -18,7 +18,7 @@ import (
 
 // assetVersion busts browser caches when static files change
 // (keep static/sw.js in step).
-const assetVersion = "2"
+const assetVersion = "3"
 
 type page struct {
 	Title string
@@ -33,6 +33,7 @@ type pageTemplate struct{ t *template.Template }
 var funcs = template.FuncMap{
 	"asset":    func(p string) string { return "/static/" + p + "?v=" + assetVersion },
 	"daysText": daysText,
+	"schedule": scheduleText,
 	"hasDay":   hasDay,
 	"kg":       kg,
 	"add":      func(a, b int) int { return a + b },
@@ -82,7 +83,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/login", a.handleLogin)
 
 	mux.HandleFunc("GET /{$}", a.handleToday)
-	mux.HandleFunc("POST /recovery", a.handleRecovery)
+	mux.HandleFunc("POST /done", a.handleDone)
 	mux.HandleFunc("GET /log/{id}", a.handleLogForm)
 	mux.HandleFunc("POST /log/{id}", a.handleLogSave)
 	mux.HandleFunc("GET /week", a.handleWeek)
@@ -109,40 +110,30 @@ func securityHeaders(h http.Handler) http.Handler {
 	})
 }
 
-// weekCounts counts, for the week holding d, workouts per session name and
-// recovery ticks per item id.
-func (a *App) weekCounts(d time.Time) (map[string]int, map[int64]int, error) {
+// weekCounts counts the sessions done in the week holding d, by kind and name.
+func (a *App) weekCounts(d time.Time) (map[string]int, error) {
 	ws := weekStart(d)
-	from, to := ws.Format(dateFmt), ws.AddDate(0, 0, 6).Format(dateFmt)
-	wk, err := workoutsBetween(a.db, from, to)
+	wk, err := workoutsBetween(a.db, ws.Format(dateFmt), ws.AddDate(0, 0, 6).Format(dateFmt))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	rec, err := recoveryBetween(a.db, from, to)
-	if err != nil {
-		return nil, nil, err
-	}
-	sessions, items := map[string]int{}, map[int64]int{}
+	out := map[string]int{}
 	for _, list := range wk {
 		for _, w := range list {
-			sessions[strings.ToLower(w.SessionName)]++
+			out[sessionKey(w.Kind, w.SessionName)]++
 		}
 	}
-	for _, m := range rec {
-		for id := range m {
-			items[id]++
-		}
-	}
-	return sessions, items, nil
+	return out, nil
 }
 
 // --- Today ---
 
-type recoveryButton struct {
-	ItemID         int64
-	Label, Date    string
-	Done, Planned  bool
-	Count, PerWeek int
+type tickButton struct {
+	SessionID     int64
+	Label, Date   string
+	Done, Planned bool
+	Count, Target int
+	Items         []SessionExercise
 }
 
 type exRow struct {
@@ -157,7 +148,7 @@ type nextView struct {
 
 type todayData struct {
 	DateLabel string
-	Recovery  []recoveryButton
+	Ticks     []tickButton
 	Acts      []actView
 	Next      *nextView
 	NoRoutine bool
@@ -186,19 +177,26 @@ func (a *App) handleToday(w http.ResponseWriter, r *http.Request) {
 	}
 	data := todayData{DateLabel: today.Format("Monday 2 January"), NoRoutine: act == nil}
 	if act != nil {
-		done, err := recoveryBetween(a.db, ds, ds)
+		doneToday, err := workoutsBetween(a.db, ds, ds)
 		if err != nil {
 			a.fail(w, err)
 			return
 		}
-		_, counts, err := a.weekCounts(today)
+		isDone := map[int64]bool{}
+		for _, wk := range doneToday[ds] {
+			isDone[wk.SessionID] = true
+		}
+		counts, err := a.weekCounts(today)
 		if err != nil {
 			a.fail(w, err)
 			return
 		}
-		for _, p := range act.Recovery {
-			data.Recovery = append(data.Recovery, recoveryButton{ItemID: p.ItemID, Label: p.Name, Date: ds,
-				Done: done[ds][p.ItemID], Planned: hasDay(p.Days, int(today.Weekday())), Count: counts[p.ItemID], PerWeek: p.PerWeek})
+		for _, s := range act.Sessions {
+			if s.IsGym() {
+				continue
+			}
+			data.Ticks = append(data.Ticks, tickButton{SessionID: s.ID, Label: s.Name, Date: ds, Done: isDone[s.ID],
+				Planned: s.PlannedOn(int(today.Weekday())), Count: counts[sessionKey(s.Kind, s.Name)], Target: s.Target(), Items: s.Exercises})
 		}
 		ng, err := nextGym(a.db, act, today)
 		if err != nil {
@@ -218,8 +216,7 @@ func (a *App) handleToday(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				t := nextTarget(se, last)
-				row := exRow{Name: se.Exercise.Name, Last: setsText(last), Next: fmt.Sprintf("%s · %d sets", targetText(t), t.Sets), Why: t.Why}
-				nv.Rows = append(nv.Rows, row)
+				nv.Rows = append(nv.Rows, exRow{Name: se.Exercise.Name, Last: setsText(last), Next: fmt.Sprintf("%s · %d sets", targetText(t), t.Sets), Why: t.Why})
 			}
 			data.Next = nv
 		}
@@ -233,20 +230,21 @@ func (a *App) handleToday(w http.ResponseWriter, r *http.Request) {
 	a.render(w, "today", page{Title: "Today", Tab: "today", Data: data})
 }
 
-func (a *App) handleRecovery(w http.ResponseWriter, r *http.Request) {
+// handleDone ticks a physio, mobility, stretch or foam-roller session for a date.
+func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
 	date := r.FormValue("date")
-	item, err := strconv.ParseInt(r.FormValue("item"), 10, 64)
+	sid, err := strconv.ParseInt(r.FormValue("session"), 10, 64)
 	d, derr := time.ParseInLocation(dateFmt, date, a.loc)
 	if err != nil || derr != nil || d.After(a.today()) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	var one int
-	if a.db.QueryRow(`SELECT 1 FROM recovery_items WHERE id=?`, item).Scan(&one) != nil {
-		http.Error(w, "unknown item", http.StatusBadRequest)
+	var kind string
+	if a.db.QueryRow(`SELECT kind FROM sessions WHERE id=?`, sid).Scan(&kind) != nil || kind == "gym" {
+		http.Error(w, "unknown session", http.StatusBadRequest)
 		return
 	}
-	on, err := toggleRecovery(a.db, date, item)
+	on, err := toggleDone(a.db, date, sid)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -293,7 +291,7 @@ func (a *App) sessionParam(w http.ResponseWriter, r *http.Request) (*Session, bo
 		return nil, false
 	}
 	s, err := sessionByID(a.db, id)
-	if err == sql.ErrNoRows {
+	if err == sql.ErrNoRows || (err == nil && !s.IsGym()) {
 		http.NotFound(w, r)
 		return nil, false
 	}
@@ -395,7 +393,7 @@ func (a *App) handleLogSave(w http.ResponseWriter, r *http.Request) {
 
 type chip struct {
 	Kind, Label, Date, URL string
-	ItemID                 int64
+	SessionID              int64
 	Done, Planned, Toggle  bool
 }
 
@@ -462,12 +460,7 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 	a.iv.EnsureWeek(r.Context(), start, today)
 	from, to := start.Format(dateFmt), end.Format(dateFmt)
 
-	recovery, err := recoveryBetween(a.db, from, to)
-	if err != nil {
-		a.fail(w, err)
-		return
-	}
-	gyms, err := workoutsBetween(a.db, from, to)
+	logged, err := workoutsBetween(a.db, from, to)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -477,20 +470,6 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	itemNames := map[int64]string{}
-	rows, err := a.db.Query(`SELECT id, name FROM recovery_items`)
-	if err != nil {
-		a.fail(w, err)
-		return
-	}
-	for rows.Next() {
-		var id int64
-		var n string
-		if rows.Scan(&id, &n) == nil {
-			itemNames[id] = n
-		}
-	}
-	rows.Close()
 
 	data := weekData{
 		PrevURL:   "/week?start=" + start.AddDate(0, 0, -7).Format(dateFmt),
@@ -503,7 +482,8 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 		data.Title = start.Format("2") + "–" + end.Format("2 Jan")
 	}
 
-	routines := map[string]*Routine{} // by date
+	// The routine in force on each day (past weeks show what was planned then).
+	routines := map[string]*Routine{}
 	cache := map[int64]*Routine{}
 	for i := 0; i < 7; i++ {
 		ds := start.AddDate(0, 0, i).Format(dateFmt)
@@ -525,56 +505,57 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 		routines[ds] = cache[id]
 	}
 
-	doneByName, doneByItem := map[string]int{}, map[int64]int{}
+	done := map[string]int{}
 	rideSec, rideLoad := 0, 0
 	for i := 0; i < 7; i++ {
 		d := start.AddDate(0, 0, i)
 		ds := d.Format(dateFmt)
 		wd := int(d.Weekday())
+		canTick := !d.After(today)
 		dv := dayView{Label: d.Format("Mon 2"), IsToday: d.Equal(today), IsPast: d.Before(today)}
-		rt := routines[ds]
 
-		loggedByName := map[string]Workout{}
-		for _, wk := range gyms[ds] {
-			loggedByName[strings.ToLower(wk.SessionName)] = wk
-			doneByName[strings.ToLower(wk.SessionName)]++
+		doneToday := map[string]Workout{}
+		for _, wk := range logged[ds] {
+			doneToday[sessionKey(wk.Kind, wk.SessionName)] = wk
+			done[sessionKey(wk.Kind, wk.SessionName)]++
 		}
 		shown := map[string]bool{}
-		if rt != nil {
+		if rt := routines[ds]; rt != nil {
 			for _, s := range rt.Sessions {
-				wk, logged := loggedByName[strings.ToLower(s.Name)]
-				if !hasDay(s.Days, wd) && !logged {
-					continue
+				key := sessionKey(s.Kind, s.Name)
+				wk, isDone := doneToday[key]
+				planned := s.PlannedOn(wd)
+				if s.IsGym() {
+					if !planned && !isDone {
+						continue
+					}
+					url := fmt.Sprintf("/log/%d?date=%s", s.ID, ds)
+					if isDone {
+						url = fmt.Sprintf("/log/%d?date=%s", wk.SessionID, ds)
+					}
+					dv.Chips = append(dv.Chips, chip{Kind: "gym", Label: s.Name, Date: ds, URL: url, Done: isDone, Planned: planned})
+				} else {
+					if !planned && !isDone && !canTick {
+						continue
+					}
+					sid := s.ID
+					if isDone {
+						sid = wk.SessionID
+					}
+					dv.Chips = append(dv.Chips, chip{Kind: s.Kind, Label: s.Name, Date: ds, SessionID: sid, Done: isDone, Planned: planned, Toggle: canTick})
 				}
-				url := fmt.Sprintf("/log/%d?date=%s", s.ID, ds)
-				if logged {
-					url = fmt.Sprintf("/log/%d?date=%s", wk.SessionID, ds)
-				}
-				dv.Chips = append(dv.Chips, chip{Kind: "gym", Label: s.Name, Date: ds, URL: url, Done: logged, Planned: hasDay(s.Days, wd)})
-				shown[strings.ToLower(s.Name)] = true
+				shown[key] = true
 			}
 		}
-		for _, wk := range gyms[ds] { // sessions from another routine version
-			if !shown[strings.ToLower(wk.SessionName)] {
-				dv.Chips = append(dv.Chips, chip{Kind: "gym", Label: wk.SessionName, Date: ds, URL: fmt.Sprintf("/log/%d?date=%s", wk.SessionID, ds), Done: true})
+		for _, wk := range logged[ds] { // done under a session no longer in the routine
+			if shown[sessionKey(wk.Kind, wk.SessionName)] {
+				continue
 			}
-		}
-		inRoutine := map[int64]bool{}
-		if rt != nil {
-			for _, p := range rt.Recovery {
-				inRoutine[p.ItemID] = true
-				done := recovery[ds][p.ItemID]
-				planned := hasDay(p.Days, wd)
-				if planned || done || !d.After(today) {
-					dv.Chips = append(dv.Chips, chip{Kind: "recovery", Label: p.Name, Date: ds, ItemID: p.ItemID, Done: done, Planned: planned, Toggle: !d.After(today)})
-				}
+			c := chip{Kind: wk.Kind, Label: wk.SessionName, Date: ds, SessionID: wk.SessionID, Done: true, Toggle: canTick}
+			if wk.Kind == "gym" {
+				c.URL, c.Toggle = fmt.Sprintf("/log/%d?date=%s", wk.SessionID, ds), false
 			}
-		}
-		for id := range recovery[ds] {
-			doneByItem[id]++
-			if !inRoutine[id] {
-				dv.Chips = append(dv.Chips, chip{Kind: "recovery", Label: itemNames[id], Date: ds, ItemID: id, Done: true, Toggle: !d.After(today)})
-			}
+			dv.Chips = append(dv.Chips, c)
 		}
 		for _, ac := range acts[ds] {
 			if !ac.Planned {
@@ -586,7 +567,7 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 		data.Days = append(data.Days, dv)
 	}
 
-	// Totals against the routine in force at the end of the week (or today).
+	// Totals against the routine in force at the end of the week.
 	ref := routines[to]
 	if ref == nil {
 		ref = routines[from]
@@ -595,10 +576,7 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 	if ref != nil {
 		var parts []string
 		for _, s := range ref.Sessions {
-			parts = append(parts, fmt.Sprintf("%s %d/%d", s.Name, doneByName[strings.ToLower(s.Name)], s.PerWeek))
-		}
-		for _, p := range ref.Recovery {
-			parts = append(parts, fmt.Sprintf("%s %d/%d", p.Name, doneByItem[p.ItemID], p.PerWeek))
+			parts = append(parts, fmt.Sprintf("%s %d/%d", s.Name, done[sessionKey(s.Kind, s.Name)], s.Target()))
 		}
 		data.Totals = append(data.Totals, strings.Join(parts, " · "))
 	}
@@ -619,28 +597,20 @@ type progressRow struct {
 }
 
 type progressData struct {
-	Options   []progressOpt
-	Name      string
-	Chart     template.HTML
-	Best      string
-	Sessions  []progressRow
-	AllHidden bool
+	Options  []progressOpt
+	Name     string
+	Chart    template.HTML
+	Best     string
+	Sessions []progressRow
 }
 
 func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
-	act, err := activeRoutine(a.db)
+	list, err := progressList(a.db)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
-	var list []Exercise
-	all := routineExercises(act)
-	for _, e := range all {
-		if !e.HideProgress {
-			list = append(list, e)
-		}
-	}
-	data := progressData{AllHidden: len(all) > 0 && len(list) == 0}
+	data := progressData{}
 	if len(list) == 0 {
 		a.render(w, "progress", page{Title: "Progress", Tab: "progress", Data: data})
 		return
@@ -655,7 +625,7 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Name = sel.Name
 	for _, e := range list {
-		data.Options = append(data.Options, progressOpt{ID: e.ID, Name: e.Name, Selected: e.ID == sel.ID, Group: e.Muscle})
+		data.Options = append(data.Options, progressOpt{ID: e.ID, Name: e.Name, Selected: e.ID == sel.ID})
 	}
 	h, err := history(a.db, sel.ID, "")
 	if err != nil {

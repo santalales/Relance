@@ -1,10 +1,10 @@
 // Service worker: static files come from cache (they are versioned),
 // pages from the network with the last copy as an offline fallback.
-const CACHE = "training-v2";
+const CACHE = "training-v3";
 
 self.addEventListener("install", (ev) => {
   ev.waitUntil(caches.open(CACHE).then((c) => c.addAll([
-    "/static/app.css?v=2", "/static/app.js?v=2", "/static/icon-180.png?v=2", "/static/icon-192.png?v=2",
+    "/static/app.css?v=3", "/static/app.js?v=3", "/static/icon-180.png?v=3", "/static/icon-192.png?v=3",
   ])));
   self.skipWaiting();
 });

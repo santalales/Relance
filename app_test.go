@@ -120,13 +120,13 @@ func TestNextGym(t *testing.T) {
 func TestPagesAndLogging(t *testing.T) {
 	app := testApp(t, at(2026, 12, 13))
 	h := app.routes()
-	if body := get(t, h, "/"); !strings.Contains(body, "Lower body") || !strings.Contains(body, "70 × 6 · 3 sets") || !strings.Contains(body, "0/3 this week") {
+	if body := get(t, h, "/"); !strings.Contains(body, "Lower body") || !strings.Contains(body, "70 × 6 · 3 sets") || !strings.Contains(body, "0/3 this week") || !strings.Contains(body, "Crab walk with band") {
 		t.Errorf("today page:\n%s", body)
 	}
-	if body := get(t, h, "/week"); !strings.Contains(body, "Upper body 1/1") {
+	if body := get(t, h, "/week"); !strings.Contains(body, "Upper body 1/1") || !strings.Contains(body, "Physio 0/3") {
 		t.Errorf("week page totals missing:\n%s", body)
 	}
-	if body := get(t, h, "/progress"); !strings.Contains(body, "<svg") || !strings.Contains(body, `<optgroup label="Quads">`) {
+	if body := get(t, h, "/progress"); !strings.Contains(body, "Bench Press") || !strings.Contains(body, "Nothing logged yet") {
 		t.Errorf("progress page:\n%s", body)
 	}
 	lower := sessionNamed(t, app, "Lower body")
@@ -137,20 +137,23 @@ func TestPagesAndLogging(t *testing.T) {
 		get(t, h, p)
 	}
 
-	// Recovery: tick, untick, and no ticking the future.
-	physio := app.mustItem(t, "Physio")
-	f := url.Values{"date": {"2026-12-13"}, "item": {physio}}
-	if got := strings.TrimSpace(call(t, h, "POST", "/recovery", f).Body.String()); got != `{"on":true}` {
+	// Ticks: on, off, no future dates, no gym sessions.
+	physio := strconv.FormatInt(sessionNamed(t, app, "Physio").ID, 10)
+	f := url.Values{"date": {"2026-12-13"}, "session": {physio}}
+	if got := strings.TrimSpace(call(t, h, "POST", "/done", f).Body.String()); got != `{"on":true}` {
 		t.Errorf("tick: %s", got)
 	}
 	if body := get(t, h, "/"); !strings.Contains(body, "1/3 this week") {
 		t.Errorf("tick not counted")
 	}
-	if got := strings.TrimSpace(call(t, h, "POST", "/recovery", f).Body.String()); got != `{"on":false}` {
+	if got := strings.TrimSpace(call(t, h, "POST", "/done", f).Body.String()); got != `{"on":false}` {
 		t.Errorf("untick: %s", got)
 	}
-	if rec := call(t, h, "POST", "/recovery", url.Values{"date": {"2026-12-20"}, "item": {physio}}); rec.Code != http.StatusBadRequest {
+	if rec := call(t, h, "POST", "/done", url.Values{"date": {"2026-12-20"}, "session": {physio}}); rec.Code != http.StatusBadRequest {
 		t.Errorf("future tick: %d", rec.Code)
+	}
+	if rec := call(t, h, "POST", "/done", url.Values{"date": {"2026-12-13"}, "session": {strconv.FormatInt(sessionNamed(t, app, "Upper body").ID, 10)}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("gym tick: %d", rec.Code)
 	}
 
 	// Log Tuesday's lower body; the next session moves to next Sunday's upper.
@@ -171,14 +174,6 @@ func TestPagesAndLogging(t *testing.T) {
 	}
 }
 
-func (a *App) mustItem(t *testing.T, name string) string {
-	var id int64
-	if err := a.db.QueryRow(`SELECT id FROM recovery_items WHERE name=?`, name).Scan(&id); err != nil {
-		t.Fatal(err)
-	}
-	return strconv.FormatInt(id, 10)
-}
-
 // Changing the routine keeps the old one, its workouts and the history.
 func TestRoutineVersioning(t *testing.T) {
 	app := testApp(t, at(2026, 12, 20))
@@ -190,7 +185,7 @@ func TestRoutineVersioning(t *testing.T) {
 	}
 	get(t, h, "/routine/edit")
 	dr, _ := draftRoutine(app.db)
-	if dr == nil || len(dr.Sessions) != 2 {
+	if dr == nil || len(dr.Sessions) != 5 {
 		t.Fatalf("draft not copied: %+v", dr)
 	}
 	// Edits only reach the draft.
@@ -204,21 +199,43 @@ func TestRoutineVersioning(t *testing.T) {
 		}
 	}
 	sid := strconv.FormatInt(newLower.ID, 10)
-	call(t, h, "POST", "/routine/edit/session/"+sid, url.Values{"name": {"Legs"}, "per_week": {"1"}, "days": {"2", "4"}})
+	call(t, h, "POST", "/routine/edit/session/"+sid, url.Values{"name": {"Legs"}, "schedule": {"days"}, "per_week": {"1"}, "days": {"2", "4"}})
 	var bulgarian int64
 	_ = app.db.QueryRow(`SELECT id FROM exercises WHERE name='Bulgarian Split Squat'`).Scan(&bulgarian)
 	call(t, h, "POST", "/routine/edit/session/"+sid+"/add", url.Values{"ex": {strconv.FormatInt(bulgarian, 10)}})
 	get(t, h, "/routine/edit/session/"+sid+"/add")
-	call(t, h, "POST", "/routine/edit/recovery/add", url.Values{"name": {"Mobility"}})
 	call(t, h, "POST", "/routine/edit/session/"+sid+"/new-exercise", url.Values{"name": {"Copenhagen Plank"}, "muscle": {"Core"}, "step": {"0"}})
+	// A new mobility list, 2 times a week, with a typed exercise that isn't in the library.
+	rec := call(t, h, "POST", "/routine/edit/session/add", url.Values{"kind": {"mobility"}, "name": {"Mobility"}})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("add list: %d", rec.Code)
+	}
+	var mob int64
+	_ = app.db.QueryRow(`SELECT s.id FROM sessions s JOIN routines r ON r.id=s.routine_id WHERE r.status='draft' AND s.kind='mobility'`).Scan(&mob)
+	ms := strconv.FormatInt(mob, 10)
+	call(t, h, "POST", "/routine/edit/session/"+ms, url.Values{"name": {"Mobility"}, "schedule": {"week"}, "per_week": {"2"}})
+	call(t, h, "POST", "/routine/edit/session/"+ms+"/quick-add", url.Values{"name": {"Cat-cow"}})
+	call(t, h, "POST", "/routine/edit/session/"+ms+"/quick-add", url.Values{"name": {"Couch-to-floor flow"}})
+	// Typing an unknown gym exercise goes to the form that asks for its muscle.
+	if rec := call(t, h, "POST", "/routine/edit/session/"+sid+"/quick-add", url.Values{"name": {"Sissy Squat"}}); !strings.Contains(rec.Header().Get("Location"), "new=Sissy") {
+		t.Errorf("unknown gym exercise: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	get(t, h, "/routine/edit")
 
 	if rec := call(t, h, "POST", "/routine/edit/activate", url.Values{}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("activate: %d", rec.Code)
 	}
 	act, _ := activeRoutine(app.db)
 	legs := sessionNamed(t, app, "Legs")
-	if act.Start != "2026-12-20" || legs.PerWeek != 2 || len(legs.Days) != 2 || len(legs.Exercises) != 6 {
+	if act.Start != "2026-12-20" || legs.Target() != 2 || len(legs.Days) != 2 || len(legs.Exercises) != 6 {
 		t.Fatalf("new routine wrong: start %s, legs %+v", act.Start, legs)
+	}
+	mobility := sessionNamed(t, app, "Mobility")
+	if mobility.Kind != "mobility" || mobility.Target() != 2 || len(mobility.Exercises) != 2 {
+		t.Fatalf("mobility list wrong: %+v", mobility)
+	}
+	if body := get(t, h, "/"); !strings.Contains(body, "0/2 this week") {
+		t.Errorf("mobility not on Today")
 	}
 	past, _ := pastRoutines(app.db)
 	if len(past) != 1 || past[0].End != "2026-12-20" {
@@ -251,13 +268,23 @@ func TestSettings(t *testing.T) {
 	if body := get(t, h, "/"); !strings.Contains(body, `data-theme="dark"`) {
 		t.Errorf("theme not applied")
 	}
-	// Show only Front Squat in Progress.
-	var fs int64
-	_ = app.db.QueryRow(`SELECT id FROM exercises WHERE name='Front Squat'`).Scan(&fs)
-	call(t, h, "POST", "/settings/progress", url.Values{"show": {strconv.FormatInt(fs, 10)}})
-	body := get(t, h, "/progress")
-	if !strings.Contains(body, "Front Squat") || strings.Contains(body, "Calf Raise") {
-		t.Errorf("progress picker not filtered")
+	// Remove Bench Press, add Front Squat: it shows with its chart.
+	id := func(name string) string {
+		var v int64
+		_ = app.db.QueryRow(`SELECT id FROM exercises WHERE kind='gym' AND name=?`, name).Scan(&v)
+		return strconv.FormatInt(v, 10)
+	}
+	call(t, h, "POST", "/settings/progress", url.Values{"remove": {id("Bench Press")}})
+	call(t, h, "POST", "/settings/progress", url.Values{"add": {id("Front Squat")}})
+	list, _ := progressList(app.db)
+	if len(list) != 5 || list[0].Name != "Deadlift" || list[4].Name != "Front Squat" {
+		t.Errorf("progress list: %+v", list)
+	}
+	if body := get(t, h, "/progress?ex="+id("Front Squat")); !strings.Contains(body, "<svg") || strings.Contains(body, ">Bench Press<") {
+		t.Errorf("progress page after edit")
+	}
+	if body := get(t, h, "/settings"); !strings.Contains(body, `data-cat="legs"`) {
+		t.Errorf("settings missing categories")
 	}
 }
 

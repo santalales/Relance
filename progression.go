@@ -138,13 +138,15 @@ type NextGym struct {
 	Overdue bool      // a planned day earlier this week was missed
 }
 
-// nextGym finds the nearest session still to do. Sessions with planned days
-// are due on those days until the week's count of that session catches up
-// with the planned days so far. Sessions without days are due any day
-// while the week's count is below times-per-week. Workouts are counted by
-// session name, so a routine change mid-week keeps the count.
+// nextGym finds the nearest gym session still to do. Sessions planned on
+// days are due on those days until the week's count of that session
+// catches up with the planned days so far (a missed day shows as overdue).
+// Sessions planned N times a week are due any day while the week's count is
+// below N. Workouts are counted by session name, so a routine change
+// mid-week keeps the count.
 func nextGym(db *sql.DB, r *Routine, today time.Time) (*NextGym, error) {
-	if r == nil || len(r.Sessions) == 0 {
+	gym := r.Of("gym")
+	if len(gym) == 0 {
 		return nil, nil
 	}
 	ws := weekStart(today)
@@ -152,11 +154,11 @@ func nextGym(db *sql.DB, r *Routine, today time.Time) (*NextGym, error) {
 	if err != nil {
 		return nil, err
 	}
-	doneIn := func(name string, weekOf time.Time) int {
+	doneIn := func(s Session, weekOf time.Time) int {
 		n, w := 0, weekStart(weekOf)
 		for i := 0; i < 7; i++ {
 			for _, wk := range logged[w.AddDate(0, 0, i).Format(dateFmt)] {
-				if strings.EqualFold(wk.SessionName, name) {
+				if sessionKey(wk.Kind, wk.SessionName) == sessionKey(s.Kind, s.Name) {
 					n++
 				}
 			}
@@ -172,31 +174,33 @@ func nextGym(db *sql.DB, r *Routine, today time.Time) (*NextGym, error) {
 		}
 		return n
 	}
-	// Today first: a dated session due today, else an undated one still open this week.
-	for i := 0; i < 14; i++ {
-		d := today.AddDate(0, 0, i)
-		for _, s := range r.Sessions {
-			if len(s.Days) > 0 && hasDay(s.Days, int(d.Weekday())) && doneIn(s.Name, d) < plannedUpTo(s, d) {
-				return &NextGym{Session: s, Date: d}, nil
+	for _, s := range gym { // due today
+		if s.PlannedOn(int(today.Weekday())) && doneIn(s, today) < plannedUpTo(s, today) {
+			return &NextGym{Session: s, Date: today}, nil
+		}
+	}
+	for _, s := range gym { // missed earlier this week
+		if s.Schedule == "days" && doneIn(s, today) < plannedUpTo(s, today) {
+			return &NextGym{Session: s, Date: today, Overdue: true}, nil
+		}
+	}
+	var pick *Session // N times a week, still open
+	for k := range gym {
+		s := &gym[k]
+		if s.Schedule != "days" && doneIn(*s, today) < s.PerWeek {
+			if pick == nil || doneIn(*s, today) < doneIn(*pick, today) {
+				pick = s
 			}
 		}
-		if i == 0 {
-			for _, s := range r.Sessions {
-				if len(s.Days) > 0 && doneIn(s.Name, today) < plannedUpTo(s, today) {
-					return &NextGym{Session: s, Date: today, Overdue: true}, nil
-				}
-			}
-			var pick *Session
-			for k := range r.Sessions {
-				s := &r.Sessions[k]
-				if len(s.Days) == 0 && doneIn(s.Name, today) < s.PerWeek {
-					if pick == nil || doneIn(s.Name, today) < doneIn(pick.Name, today) {
-						pick = s
-					}
-				}
-			}
-			if pick != nil {
-				return &NextGym{Session: *pick}, nil
+	}
+	if pick != nil {
+		return &NextGym{Session: *pick}, nil
+	}
+	for i := 1; i < 14; i++ { // next planned day
+		d := today.AddDate(0, 0, i)
+		for _, s := range gym {
+			if s.PlannedOn(int(d.Weekday())) && doneIn(s, d) < plannedUpTo(s, d) {
+				return &NextGym{Session: s, Date: d}, nil
 			}
 		}
 	}

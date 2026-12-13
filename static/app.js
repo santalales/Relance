@@ -3,7 +3,7 @@
 (() => {
   // Recovery ticks: flip at once, save in the background, undo on failure.
   document.addEventListener("click", async (ev) => {
-    const btn = ev.target.closest("[data-item]");
+    const btn = ev.target.closest("[data-session]");
     if (!btn || btn.disabled) return;
     const on = btn.getAttribute("aria-pressed") !== "true";
     const set = (v) => {
@@ -14,8 +14,8 @@
     if (navigator.vibrate) navigator.vibrate(8);
     btn.classList.add("pending");
     try {
-      const body = new URLSearchParams({ date: btn.dataset.date, item: btn.dataset.item });
-      const res = await fetch("/recovery", { method: "POST", body, credentials: "same-origin" });
+      const body = new URLSearchParams({ date: btn.dataset.date, session: btn.dataset.session });
+      const res = await fetch("/done", { method: "POST", body, credentials: "same-origin" });
       if (!res.ok) throw new Error(res.status);
       set((await res.json()).on);
     } catch {
@@ -52,11 +52,10 @@
   };
   document.querySelectorAll("form[data-autosave]").forEach((form) => {
     form.addEventListener("change", (ev) => {
-      // Times a week can't be lower than the number of planned days.
-      if (ev.target.name === "days") {
-        const per = form.querySelector("select[name=per_week]");
-        const n = form.querySelectorAll("input[name=days]:checked").length;
-        if (per && Number(per.value) < n) per.value = String(n);
+      // Schedule: show "times a week" or the day picker.
+      if (ev.target.name === "schedule") {
+        form.classList.toggle("sched-days", ev.target.value === "days");
+        form.classList.toggle("sched-week", ev.target.value !== "days");
       }
       if (form.hasAttribute("data-theme-form")) {
         const t = form.querySelector("input[name=theme]:checked")?.value;
@@ -79,6 +78,54 @@
     const el = ev.target;
     if (el.matches?.(".sets input, .num")) setTimeout(() => el.select(), 0);
   });
+
+  // Progress exercises: search, filter by category, tap to add or remove.
+  const search = document.querySelector("[data-search]");
+  if (search) {
+    const results = document.querySelector(".results");
+    const chosen = document.querySelector(".pchosen");
+    let cat = "";
+    const filter = () => {
+      const q = search.value.trim().toLowerCase();
+      results.querySelectorAll(".result").forEach((b) => {
+        const match = (!q || b.dataset.name.toLowerCase().includes(q)) && (!cat || b.dataset.cat === cat);
+        b.classList.toggle("filtered", !match);
+      });
+    };
+    search.addEventListener("input", filter);
+    document.querySelectorAll(".cat").forEach((c) => c.addEventListener("click", () => {
+      cat = c.dataset.cat;
+      document.querySelectorAll(".cat").forEach((x) => x.classList.toggle("on", x === c));
+      filter();
+    }));
+    const post = (data) => fetch("/settings/progress", {
+      method: "POST", body: new URLSearchParams(data), headers: { "X-Autosave": "1" }, credentials: "same-origin",
+    });
+    results.addEventListener("click", async (ev) => {
+      const b = ev.target.closest(".result");
+      if (!b) return;
+      ev.preventDefault();
+      b.hidden = true;
+      const chip = document.createElement("button");
+      chip.type = "submit"; chip.className = "chip on"; chip.name = "remove"; chip.value = b.value;
+      chip.setAttribute("aria-label", "Remove " + b.dataset.name);
+      chip.textContent = b.dataset.name + " ";
+      const x = document.createElement("span"); x.textContent = "✕"; x.setAttribute("aria-hidden", "true");
+      chip.append(x);
+      chosen.append(chip);
+      search.value = ""; filter();
+      if (!(await post({ add: b.value })).ok) { chip.remove(); b.hidden = false; }
+    });
+    chosen.addEventListener("click", async (ev) => {
+      const c = ev.target.closest("button");
+      if (!c) return;
+      ev.preventDefault();
+      c.remove();
+      const r = results.querySelector(`.result[value="${c.value}"]`);
+      if (r) r.hidden = false;
+      if (!(await post({ remove: c.value })).ok) location.reload();
+    });
+  }
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 })();

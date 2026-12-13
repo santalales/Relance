@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -12,7 +13,7 @@ import (
 
 // --- routine versions ---
 
-// copyRoutine duplicates a routine (sessions, exercises, recovery plan)
+// copyRoutine duplicates a routine (sessions and their exercises)
 // under a new status and returns the new id.
 func copyRoutine(tx *sql.Tx, srcID int64, status string) (int64, error) {
 	res, err := tx.Exec(`INSERT INTO routines (name, status) SELECT name, ? FROM routines WHERE id=?`, status, srcID)
@@ -35,19 +36,16 @@ func copyRoutine(tx *sql.Tx, srcID int64, status string) (int64, error) {
 	}
 	rows.Close()
 	for _, sid := range old {
-		res, err := tx.Exec(`INSERT INTO sessions (routine_id, name, position, per_week, days) SELECT ?, name, position, per_week, days FROM sessions WHERE id=?`, newID, sid)
+		res, err := tx.Exec(`INSERT INTO sessions (routine_id, kind, name, position, schedule, per_week, days)
+			SELECT ?, kind, name, position, schedule, per_week, days FROM sessions WHERE id=?`, newID, sid)
 		if err != nil {
 			return 0, err
 		}
 		nsid, _ := res.LastInsertId()
-		if _, err := tx.Exec(`INSERT INTO session_exercises (session_id, exercise_id, position, sets, reps, max_kg)
-			SELECT ?, exercise_id, position, sets, reps, max_kg FROM session_exercises WHERE session_id=?`, nsid, sid); err != nil {
+		if _, err := tx.Exec(`INSERT INTO session_exercises (session_id, exercise_id, position, sets, reps, max_kg, dose)
+			SELECT ?, exercise_id, position, sets, reps, max_kg, dose FROM session_exercises WHERE session_id=?`, nsid, sid); err != nil {
 			return 0, err
 		}
-	}
-	if _, err := tx.Exec(`INSERT INTO routine_recovery (routine_id, item_id, position, per_week, days)
-		SELECT ?, item_id, position, per_week, days FROM routine_recovery WHERE routine_id=?`, newID, srcID); err != nil {
-		return 0, err
 	}
 	return newID, nil
 }
@@ -134,8 +132,6 @@ func inDraft(db *sql.DB, kind string, id int64) bool {
 		q = `SELECT 1 FROM sessions s JOIN routines r ON r.id=s.routine_id WHERE s.id=? AND r.status='draft'`
 	case "item":
 		q = `SELECT 1 FROM session_exercises se JOIN sessions s ON s.id=se.session_id JOIN routines r ON r.id=s.routine_id WHERE se.id=? AND r.status='draft'`
-	case "recovery":
-		q = `SELECT 1 FROM routine_recovery rr JOIN routines r ON r.id=rr.routine_id WHERE rr.id=? AND r.status='draft'`
 	default:
 		return false
 	}
@@ -172,29 +168,25 @@ func move(db *sql.DB, table, parentCol string, id int64, up bool) error {
 
 // --- handlers ---
 
-type routineView struct {
-	Routine *Routine
-	Draft   bool // a draft with changes exists
-	Past    []pastView
-	Weeks   string
-}
-
-type pastView struct {
-	Name, Span string
-}
-
 var dayLetters = []string{"S", "M", "T", "W", "T", "F", "S"}
 var dayNames = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 
 func daysText(days []int) string {
-	if len(days) == 0 {
-		return "any day"
-	}
 	parts := make([]string, len(days))
 	for i, d := range days {
 		parts[i] = dayNames[d]
 	}
 	return strings.Join(parts, ", ")
+}
+
+func scheduleText(s Session) string {
+	if s.Schedule == "days" {
+		if len(s.Days) == 0 {
+			return "no days picked"
+		}
+		return daysText(s.Days)
+	}
+	return fmt.Sprintf("%d× a week", s.PerWeek)
 }
 
 func (a *App) fmtDate(s string) string {
@@ -203,6 +195,40 @@ func (a *App) fmtDate(s string) string {
 		return s
 	}
 	return d.Format("2 Jan 2006")
+}
+
+type kindGroup struct {
+	Key, Label, Single string
+	Sessions           []Session
+	Library            []Exercise // for typing suggestions in the editor
+}
+
+func (a *App) groupByKind(r *Routine, withLibrary bool) ([]kindGroup, error) {
+	var out []kindGroup
+	for _, k := range kinds {
+		g := kindGroup{Key: k.Key, Label: k.Label, Single: k.Single, Sessions: r.Of(k.Key)}
+		if withLibrary {
+			lib, err := libraryExercises(a.db, k.Key)
+			if err != nil {
+				return nil, err
+			}
+			g.Library = lib
+		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+type routineView struct {
+	Routine *Routine
+	Groups  []kindGroup
+	Draft   bool // a draft with changes exists
+	Past    []pastView
+	Weeks   string
+}
+
+type pastView struct {
+	Name, Span string
 }
 
 func (a *App) handleRoutine(w http.ResponseWriter, r *http.Request) {
@@ -222,9 +248,13 @@ func (a *App) handleRoutine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := routineView{Routine: act, Draft: dr != nil}
-	if act != nil && act.Start != "" {
+	if act != nil {
+		if v.Groups, err = a.groupByKind(act, false); err != nil {
+			a.fail(w, err)
+			return
+		}
 		if d, err := time.ParseInLocation(dateFmt, act.Start, a.loc); err == nil {
-			v.Weeks = fmt.Sprintf("Since %s (week %d)", d.Format("2 Jan"), int(a.today().Sub(d).Hours()/24/7)+1)
+			v.Weeks = fmt.Sprintf("Since %s · week %d", d.Format("2 Jan"), int(a.today().Sub(d).Hours()/24/7)+1)
 		}
 	}
 	for _, p := range past {
@@ -243,6 +273,7 @@ func (a *App) handleRoutineDraft(w http.ResponseWriter, r *http.Request) {
 
 type editData struct {
 	Routine    *Routine
+	Groups     []kindGroup
 	HasActive  bool
 	PerWeek    []int
 	SetsOpts   []int
@@ -265,8 +296,13 @@ func (a *App) handleRoutineEdit(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
+	groups, err := a.groupByKind(dr, true)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
 	a.render(w, "routine_edit", page{Title: "Edit routine", Tab: "routine", Data: editData{
-		Routine: dr, HasActive: act != nil, PerWeek: []int{1, 2, 3, 4, 5, 6, 7}, SetsOpts: []int{1, 2, 3, 4, 5, 6},
+		Routine: dr, Groups: groups, HasActive: act != nil, PerWeek: []int{1, 2, 3, 4, 5, 6, 7}, SetsOpts: []int{1, 2, 3, 4, 5, 6},
 		DayLetters: dayLetters, Today: a.today().Format("Mon 2 Jan"),
 	}})
 }
@@ -324,6 +360,12 @@ func (a *App) draftID() (int64, error) {
 	return id, err
 }
 
+func (a *App) sessionOfItem(id int64) int64 {
+	var sid int64
+	_ = a.db.QueryRow(`SELECT session_id FROM session_exercises WHERE id=?`, id).Scan(&sid)
+	return sid
+}
+
 func (a *App) routineEditRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /routine", a.handleRoutine)
 	mux.HandleFunc("POST /routine/draft", a.handleRoutineDraft)
@@ -346,29 +388,39 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 			http.Redirect(w, r, "/routine", http.StatusSeeOther)
 			return
 		}
+		kind := r.FormValue("kind")
+		if !validKind(kind) {
+			http.Error(w, "unknown type", http.StatusBadRequest)
+			return
+		}
 		name := strings.TrimSpace(r.FormValue("name"))
 		if name == "" {
-			name = "New session"
+			name = kindLabel(kind)
 		}
-		res, err := a.db.Exec(`INSERT INTO sessions (routine_id, name, position, per_week) VALUES (?, ?, (SELECT coalesce(max(position),0)+1 FROM sessions WHERE routine_id=?), 1)`, did, name, did)
+		res, err := a.db.Exec(`INSERT INTO sessions (routine_id, kind, name, position, schedule, per_week)
+			VALUES (?, ?, ?, (SELECT coalesce(max(position),0)+1 FROM sessions WHERE routine_id=?), 'week', 1)`, did, kind, name, did)
 		if err != nil {
 			a.fail(w, err)
 			return
 		}
 		id, _ := res.LastInsertId()
-		http.Redirect(w, r, fmt.Sprintf("/routine/edit/session/%d/add", id), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("/routine/edit#s%d", id), http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /routine/edit/session/{id}", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
+		schedule := r.FormValue("schedule")
+		if schedule != "days" {
+			schedule = "week"
+		}
 		days := formDays(r)
 		per := formInt(r, "per_week", 1, 7, 1)
-		if per < len(days) {
+		if schedule == "days" {
 			per = len(days)
 		}
 		name := strings.TrimSpace(r.FormValue("name"))
 		if name == "" {
 			name = "Session"
 		}
-		if _, err := a.db.Exec(`UPDATE sessions SET name=?, per_week=?, days=? WHERE id=?`, name, per, joinDays(days), id); err != nil {
+		if _, err := a.db.Exec(`UPDATE sessions SET name=?, schedule=?, per_week=?, days=? WHERE id=?`, name, schedule, per, joinDays(days), id); err != nil {
 			return err
 		}
 		done(w, r, fmt.Sprintf("#s%d", id))
@@ -383,6 +435,39 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST /routine/edit/session/{id}/move", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
 		if err := move(a.db, "sessions", "routine_id", id, r.FormValue("dir") == "up"); err != nil {
+			return err
+		}
+		done(w, r, fmt.Sprintf("#s%d", id))
+		return nil
+	}))
+	// Typing an exercise: use the library entry if it exists, else create it.
+	// A new strength exercise needs a muscle, so it goes to the picker's form.
+	mux.HandleFunc("POST /routine/edit/session/{id}/quick-add", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
+		name := strings.TrimSpace(r.FormValue("name"))
+		if name == "" {
+			done(w, r, fmt.Sprintf("#s%d", id))
+			return nil
+		}
+		var kind string
+		if err := a.db.QueryRow(`SELECT kind FROM sessions WHERE id=?`, id).Scan(&kind); err != nil {
+			return err
+		}
+		var exID int64
+		err := a.db.QueryRow(`SELECT id FROM exercises WHERE kind=? AND name=? COLLATE NOCASE`, kind, name).Scan(&exID)
+		if errors.Is(err, sql.ErrNoRows) {
+			if kind == "gym" {
+				http.Redirect(w, r, fmt.Sprintf("/routine/edit/session/%d/add?new=%s", id, url.QueryEscape(name)), http.StatusSeeOther)
+				return nil
+			}
+			res, err := a.db.Exec(`INSERT INTO exercises (name, kind, step_kg, custom) VALUES (?,?,0,1)`, name, kind)
+			if err != nil {
+				return err
+			}
+			exID, _ = res.LastInsertId()
+		} else if err != nil {
+			return err
+		}
+		if err := a.addToSession(id, exID); err != nil {
 			return err
 		}
 		done(w, r, fmt.Sprintf("#s%d", id))
@@ -416,9 +501,9 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 			return nil
 		}
 		var exID int64
-		err := a.db.QueryRow(`SELECT id FROM exercises WHERE name=?`, name).Scan(&exID)
+		err := a.db.QueryRow(`SELECT id FROM exercises WHERE kind='gym' AND name=? COLLATE NOCASE`, name).Scan(&exID)
 		if errors.Is(err, sql.ErrNoRows) {
-			res, err := a.db.Exec(`INSERT INTO exercises (name, muscle, step_kg, custom) VALUES (?,?,?,1)`, name, muscle, step)
+			res, err := a.db.Exec(`INSERT INTO exercises (name, kind, muscle, step_kg, custom) VALUES (?,'gym',?,?,1)`, name, muscle, step)
 			if err != nil {
 				return err
 			}
@@ -433,18 +518,28 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/item/{id}", a.editRoutine("item", func(w http.ResponseWriter, r *http.Request, id int64) error {
-		sets := formInt(r, "sets", 1, 10, 3)
-		reps := formInt(r, "reps", 1, 100, 8)
-		maxKg, _ := strconv.ParseFloat(strings.Replace(strings.TrimSpace(r.FormValue("max_kg")), ",", ".", 1), 64)
-		if _, err := a.db.Exec(`UPDATE session_exercises SET sets=?, reps=?, max_kg=? WHERE id=?`, sets, reps, nullFloat(maxKg), id); err != nil {
-			return err
+		_ = r.ParseForm()
+		if _, ok := r.Form["dose"]; ok {
+			dose := strings.TrimSpace(r.FormValue("dose"))
+			if len(dose) > 60 {
+				dose = dose[:60]
+			}
+			if _, err := a.db.Exec(`UPDATE session_exercises SET dose=? WHERE id=?`, dose, id); err != nil {
+				return err
+			}
+		} else {
+			sets := formInt(r, "sets", 1, 10, 3)
+			reps := formInt(r, "reps", 1, 100, 8)
+			maxKg, _ := strconv.ParseFloat(strings.Replace(strings.TrimSpace(r.FormValue("max_kg")), ",", ".", 1), 64)
+			if _, err := a.db.Exec(`UPDATE session_exercises SET sets=?, reps=?, max_kg=? WHERE id=?`, sets, reps, nullFloat(maxKg), id); err != nil {
+				return err
+			}
 		}
-		done(w, r, "")
+		done(w, r, fmt.Sprintf("#s%d", a.sessionOfItem(id)))
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/item/{id}/delete", a.editRoutine("item", func(w http.ResponseWriter, r *http.Request, id int64) error {
-		var sid int64
-		_ = a.db.QueryRow(`SELECT session_id FROM session_exercises WHERE id=?`, id).Scan(&sid)
+		sid := a.sessionOfItem(id)
 		if _, err := a.db.Exec(`DELETE FROM session_exercises WHERE id=?`, id); err != nil {
 			return err
 		}
@@ -452,54 +547,10 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/item/{id}/move", a.editRoutine("item", func(w http.ResponseWriter, r *http.Request, id int64) error {
-		var sid int64
-		_ = a.db.QueryRow(`SELECT session_id FROM session_exercises WHERE id=?`, id).Scan(&sid)
 		if err := move(a.db, "session_exercises", "session_id", id, r.FormValue("dir") == "up"); err != nil {
 			return err
 		}
-		done(w, r, fmt.Sprintf("#s%d", sid))
-		return nil
-	}))
-	mux.HandleFunc("POST /routine/edit/recovery/add", func(w http.ResponseWriter, r *http.Request) {
-		did, err := a.draftID()
-		if err != nil {
-			http.Redirect(w, r, "/routine", http.StatusSeeOther)
-			return
-		}
-		name := strings.TrimSpace(r.FormValue("name"))
-		if name == "" {
-			done(w, r, "#recovery")
-			return
-		}
-		if _, err := a.db.Exec(`INSERT INTO recovery_items (name) VALUES (?) ON CONFLICT(name) DO NOTHING`, name); err != nil {
-			a.fail(w, err)
-			return
-		}
-		if _, err := a.db.Exec(`INSERT INTO routine_recovery (routine_id, item_id, position, per_week)
-			SELECT ?, id, (SELECT coalesce(max(position),0)+1 FROM routine_recovery WHERE routine_id=?), 1 FROM recovery_items WHERE name=?
-			ON CONFLICT(routine_id, item_id) DO NOTHING`, did, did, name); err != nil {
-			a.fail(w, err)
-			return
-		}
-		done(w, r, "#recovery")
-	})
-	mux.HandleFunc("POST /routine/edit/recovery/{id}", a.editRoutine("recovery", func(w http.ResponseWriter, r *http.Request, id int64) error {
-		days := formDays(r)
-		per := formInt(r, "per_week", 1, 7, 1)
-		if per < len(days) {
-			per = len(days)
-		}
-		if _, err := a.db.Exec(`UPDATE routine_recovery SET per_week=?, days=? WHERE id=?`, per, joinDays(days), id); err != nil {
-			return err
-		}
-		done(w, r, "#recovery")
-		return nil
-	}))
-	mux.HandleFunc("POST /routine/edit/recovery/{id}/delete", a.editRoutine("recovery", func(w http.ResponseWriter, r *http.Request, id int64) error {
-		if _, err := a.db.Exec(`DELETE FROM routine_recovery WHERE id=?`, id); err != nil {
-			return err
-		}
-		done(w, r, "#recovery")
+		done(w, r, fmt.Sprintf("#s%d", a.sessionOfItem(id)))
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/activate", func(w http.ResponseWriter, r *http.Request) {
@@ -519,6 +570,10 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 }
 
 func (a *App) addToSession(sessionID, exID int64) error {
+	var sameKind int
+	if err := a.db.QueryRow(`SELECT count(*) FROM sessions s JOIN exercises e ON e.kind = s.kind WHERE s.id=? AND e.id=?`, sessionID, exID).Scan(&sameKind); err != nil || sameKind == 0 {
+		return err
+	}
 	var exists int
 	if err := a.db.QueryRow(`SELECT count(*) FROM session_exercises WHERE session_id=? AND exercise_id=?`, sessionID, exID).Scan(&exists); err != nil || exists > 0 {
 		return err
@@ -529,9 +584,8 @@ func (a *App) addToSession(sessionID, exID int64) error {
 }
 
 type pickGroup struct {
-	Muscle    string
+	Label     string
 	Exercises []pickEx
-	Open      bool
 }
 
 type pickEx struct {
@@ -543,9 +597,11 @@ type pickEx struct {
 type pickData struct {
 	SessionID   int64
 	SessionName string
+	Gym         bool
 	Groups      []pickGroup
 	Muscles     []string
 	Steps       []string
+	NewName     string
 }
 
 func (a *App) handlePicker(w http.ResponseWriter, r *http.Request, id int64) error {
@@ -557,19 +613,28 @@ func (a *App) handlePicker(w http.ResponseWriter, r *http.Request, id int64) err
 	for _, se := range s.Exercises {
 		inUse[se.Exercise.ID] = true
 	}
-	lib, err := libraryExercises(a.db)
+	lib, err := libraryExercises(a.db, s.Kind)
 	if err != nil {
 		return err
 	}
-	byMuscle := map[string][]pickEx{}
-	for _, e := range lib {
-		byMuscle[e.Muscle] = append(byMuscle[e.Muscle], pickEx{ID: e.ID, Name: e.Name, InUse: inUse[e.ID]})
-	}
-	d := pickData{SessionID: s.ID, SessionName: s.Name, Muscles: muscles, Steps: []string{"2.5", "2", "1.25", "1", "5", "0"}}
-	for _, m := range muscles {
-		if len(byMuscle[m]) > 0 {
-			d.Groups = append(d.Groups, pickGroup{Muscle: m, Exercises: byMuscle[m]})
+	d := pickData{SessionID: s.ID, SessionName: s.Name, Gym: s.IsGym(), Muscles: muscles,
+		Steps: []string{"2.5", "2", "1.25", "1", "5", "0"}, NewName: r.FormValue("new")}
+	if s.IsGym() {
+		byMuscle := map[string][]pickEx{}
+		for _, e := range lib {
+			byMuscle[e.Muscle] = append(byMuscle[e.Muscle], pickEx{ID: e.ID, Name: e.Name, InUse: inUse[e.ID]})
 		}
+		for _, m := range muscles {
+			if len(byMuscle[m]) > 0 {
+				d.Groups = append(d.Groups, pickGroup{Label: m, Exercises: byMuscle[m]})
+			}
+		}
+	} else {
+		g := pickGroup{Label: kindLabel(s.Kind)}
+		for _, e := range lib {
+			g.Exercises = append(g.Exercises, pickEx{ID: e.ID, Name: e.Name, InUse: inUse[e.ID]})
+		}
+		d.Groups = []pickGroup{g}
 	}
 	a.render(w, "pick", page{Title: "Add exercises", Tab: "routine", Data: d})
 	return nil

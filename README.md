@@ -2,12 +2,12 @@
 
 A small, fast personal training tracker that installs on an iPhone home screen.
 
-- **Today**: tick Physio, Foam roller and Stretch with one tap, and see the next planned gym session with a target for every exercise.
+- **Today**: tick each physio, mobility, stretch or foam-roller list with one tap, and see the next gym session with a target for every exercise.
 - **Log**: a gym session form pre-filled with the targets; change what differs and save.
 - **Week**: Sunday to Saturday, like the intervals.icu calendar: rides (done and planned) from intervals.icu, gym sessions and recovery ticks, against the weekly plan.
-- **Progress**: pick an exercise from your routine and see its heaviest set per session over time.
-- **Routine**: build sessions from an exercise library grouped by main muscle, set sets, target reps and an optional weight cap, and choose how many times a week (and optionally which days) for each session and each recovery item (physio, foam roller, stretch, or your own).
-- **Settings**: light, dark or system theme; which exercises appear in Progress; connections (intervals.icu now, Strava and Garmin later); backup download.
+- **Progress**: pick an exercise and see its heaviest set per session over time. The list starts as Bench Press, Deadlift, Back Squat, Overhead Press and Pull-up; change it in Settings.
+- **Routine**: separate sections for Gym, Physio, Mobility, Stretching and Foam rolling. Each holds lists of exercises (type one, or pick from the library); gym exercises have sets, target reps and an optional weight cap, the others a free amount such as "3 × 12" or "90 s each side". Each list is scheduled either a number of times a week or on chosen days.
+- **Settings**: light, dark or system theme; the Progress list (tap to remove, search or filter by category to add); connections (intervals.icu now, Strava and Garmin later); backup download.
 
 ## Routine changes keep your history
 

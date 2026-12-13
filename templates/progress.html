@@ -1,11 +1,10 @@
 {{define "content"}}{{with .Data}}
-<header class="head"><h1>Progress</h1></header>
+<header class="head between"><h1>Progress</h1><a href="/settings#progress" class="small">Edit list</a></header>
 {{if .Options}}
 <form method="get" action="/progress" class="pick">
   <label class="visually-hidden" for="ex">Exercise</label>
   <select id="ex" name="ex" class="select" data-autosubmit>
-    {{$g := ""}}{{range .Options}}{{if ne .Group $g}}{{if ne $g ""}}</optgroup>{{end}}<optgroup label="{{.Group}}">{{$g = .Group}}{{end}}
-    <option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>
+    {{range .Options}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}
   </select>
   <noscript><button class="btn" type="submit">Show</button></noscript>
 </form>
@@ -16,6 +15,5 @@
 {{if .Sessions}}<section class="card">
   <table class="list">{{range .Sessions}}<tr><td>{{.Date}}</td><td>{{.Sets}}</td></tr>{{end}}</table>
 </section>{{end}}
-{{else if .AllHidden}}<section class="card"><p class="muted">Every exercise is hidden. Choose which to show in <a href="/settings#progress">Settings</a>.</p></section>
-{{else}}<section class="card"><p class="muted">Add exercises to your <a href="/routine">routine</a> to see their progress here.</p></section>{{end}}
+{{else}}<section class="card"><p class="muted">No exercises chosen. <a href="/settings#progress">Add some</a>.</p></section>{{end}}
 {{end}}{{end}}
