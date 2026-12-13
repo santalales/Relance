@@ -1,0 +1,20 @@
+{{define "content"}}{{with .Data}}
+<header class="head row">
+  <a class="nav" href="{{.PrevURL}}" aria-label="Previous week">‹</a>
+  <h1>{{.Title}}</h1>
+  <a class="nav" href="{{.NextURL}}" aria-label="Next week">›</a>
+</header>
+{{if not .IsCurrent}}<p class="center"><a href="/week">Back to this week</a></p>{{end}}
+<p class="totals">{{range .Totals}}<span>{{.}}</span>{{end}}</p>
+<ol class="days">
+  {{range .Days}}<li class="day{{if .IsToday}} today{{end}}{{if .IsPast}} past{{end}}">
+    <div class="dl">{{.Label}}</div>
+    <div class="dc">
+      {{range .Acts}}<div class="act{{if .Planned}} plan{{end}}"><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></div>{{end}}
+      <div class="chips">
+        {{range .Chips}}{{if eq .Kind "gym"}}<a class="chip gym{{if .Done}} on{{end}}{{if .Planned}} planned{{end}}" href="{{.URL}}">{{.Label}}</a>{{else}}<button type="button" class="chip habit{{if .Done}} on{{end}}{{if .Planned}} planned{{end}}"{{if .Toggle}} data-date="{{.Date}}" data-habit="{{.Key}}"{{else}} disabled{{end}} aria-pressed="{{if .Done}}true{{else}}false{{end}}">{{.Label}}</button>{{end}}{{end}}
+      </div>
+    </div>
+  </li>{{end}}
+</ol>
+{{end}}{{end}}

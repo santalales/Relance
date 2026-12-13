@@ -1,0 +1,23 @@
+{{define "content"}}{{with .Data}}{{$rpe := .RPE}}
+<header class="head row"><a class="nav" href="/" aria-label="Back">‹</a><h1>{{.Label}}</h1><span class="nav"></span></header>
+<form method="post" action="/log/{{.Session}}" class="logform">
+  <label class="field">Date <input type="date" name="date" value="{{.Date}}" required></label>
+  {{range .Exercises}}{{$id := .ID}}
+  <fieldset class="card exlog">
+    <legend>{{.Name}}</legend>
+    <p class="sub">Last: {{.Last}}<br>Target: <b>{{.Next}}</b> · {{.Why}}</p>
+    <div class="sets">
+      <span class="sh">Set</span><span class="sh">kg</span><span class="sh">Reps</span>
+      {{range .Sets}}<span class="sn">{{.No}}</span><input name="w_{{$id}}_{{.No}}" value="{{.Kg}}" inputmode="decimal" autocomplete="off" aria-label="Set {{.No}} weight in kg"><input name="r_{{$id}}_{{.No}}" value="{{.Reps}}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Set {{.No}} reps">
+      {{end}}
+    </div>
+  </fieldset>
+  {{end}}
+  <label class="field">Session effort (RPE)
+    <select name="rpe"><option value="">—</option>{{range .RPEs}}<option value="{{.}}"{{if eq . $rpe}} selected{{end}}>{{.}}</option>{{end}}</select>
+  </label>
+  <p class="sub">Leave a set's reps empty to skip it. An empty weight means bodyweight.</p>
+  <button class="btn primary" type="submit">Save session</button>
+  {{if .Existing}}<button class="btn danger" type="submit" name="delete" value="1" formnovalidate data-confirm="Delete this session?">Delete session</button>{{end}}
+</form>
+{{end}}{{end}}

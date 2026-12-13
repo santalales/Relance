@@ -1,0 +1,20 @@
+{{define "content"}}{{with .Data}}
+<header class="head"><h1>Progress</h1></header>
+{{if .Options}}
+<form method="get" action="/progress" class="pick">
+  <label class="visually-hidden" for="ex">Exercise</label>
+  <select id="ex" name="ex" class="select" data-autosubmit>
+    {{$g := ""}}{{range .Options}}{{if ne .Group $g}}{{if ne $g ""}}</optgroup>{{end}}<optgroup label="{{.Group}}">{{$g = .Group}}{{end}}
+    <option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>
+  </select>
+  <noscript><button class="btn" type="submit">Show</button></noscript>
+</form>
+<section class="card">
+  <h2>{{.Name}}</h2>
+  {{if .Chart}}<div class="chartbox">{{.Chart}}</div><p class="muted">{{.Best}}</p>{{else}}<p class="muted">Nothing logged yet.</p>{{end}}
+</section>
+{{if .Sessions}}<section class="card">
+  <table class="list">{{range .Sessions}}<tr><td>{{.Date}}</td><td>{{.Sets}}</td></tr>{{end}}</table>
+</section>{{end}}
+{{else}}<p class="muted">No exercises yet.</p>{{end}}
+{{end}}{{end}}

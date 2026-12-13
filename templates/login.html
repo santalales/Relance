@@ -1,0 +1,8 @@
+{{define "content"}}
+<form method="post" action="/login" class="login card">
+  <h1>Training</h1>
+  <label class="field">Passcode <input type="password" name="passcode" autocomplete="current-password" required autofocus></label>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  <button class="btn primary" type="submit">Sign in</button>
+</form>
+{{end}}
