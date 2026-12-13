@@ -47,6 +47,9 @@ func copyRoutine(tx *sql.Tx, srcID int64, status string) (int64, error) {
 			return 0, err
 		}
 	}
+	if _, err := tx.Exec(`INSERT INTO routine_kinds (routine_id, kind, per_week) SELECT ?, kind, per_week FROM routine_kinds WHERE routine_id=?`, newID, srcID); err != nil {
+		return 0, err
+	}
 	return newID, nil
 }
 
@@ -271,16 +274,21 @@ func (a *App) handleRoutineDraft(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/routine/edit", http.StatusSeeOther)
 }
 
-type editData struct {
-	Routine    *Routine
-	Groups     []kindGroup
-	HasActive  bool
-	PerWeek    []int
-	SetsOpts   []int
-	DayLetters []string
-	Today      string
+type kindRow struct {
+	Key, Label, Single string
+	Target, Workouts   int
+	Planned            int // sum of the workouts' own times a week
+	Names              string
 }
 
+type editData struct {
+	Routine   *Routine
+	Kinds     []kindRow
+	HasActive bool
+	Today     string
+}
+
+// handleRoutineEdit is the editor's first step: times a week per type.
 func (a *App) handleRoutineEdit(w http.ResponseWriter, r *http.Request) {
 	dr, err := draftRoutine(a.db)
 	if err != nil {
@@ -296,15 +304,79 @@ func (a *App) handleRoutineEdit(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	groups, err := a.groupByKind(dr, true)
+	d := editData{Routine: dr, HasActive: act != nil, Today: a.today().Format("Mon 2 Jan")}
+	for _, k := range kinds {
+		row := kindRow{Key: k.Key, Label: k.Label, Single: k.Single, Target: dr.Targets[k.Key]}
+		var names []string
+		for _, s := range dr.Of(k.Key) {
+			row.Workouts++
+			row.Planned += s.Target()
+			names = append(names, s.Name)
+		}
+		row.Names = strings.Join(names, ", ")
+		d.Kinds = append(d.Kinds, row)
+	}
+	a.render(w, "routine_edit", page{Title: "Edit routine", Tab: "routine", Data: d})
+}
+
+type kindData struct {
+	Key, Label, Single string
+	Target, Planned    int
+	Sessions           []Session
+}
+
+// handleRoutineKind is step two: the workouts of one type and how often each happens.
+func (a *App) handleRoutineKind(w http.ResponseWriter, r *http.Request) {
+	kind := r.PathValue("kind")
+	if !validKind(kind) {
+		http.NotFound(w, r)
+		return
+	}
+	dr, err := draftRoutine(a.db)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
-	a.render(w, "routine_edit", page{Title: "Edit routine", Tab: "routine", Data: editData{
-		Routine: dr, Groups: groups, HasActive: act != nil, PerWeek: []int{1, 2, 3, 4, 5, 6, 7}, SetsOpts: []int{1, 2, 3, 4, 5, 6},
-		DayLetters: dayLetters, Today: a.today().Format("Mon 2 Jan"),
+	if dr == nil {
+		http.Redirect(w, r, "/routine", http.StatusSeeOther)
+		return
+	}
+	d := kindData{Key: kind, Label: kindLabel(kind), Target: dr.Targets[kind], Sessions: dr.Of(kind)}
+	for _, k := range kinds {
+		if k.Key == kind {
+			d.Single = k.Single
+		}
+	}
+	for _, s := range d.Sessions {
+		d.Planned += s.Target()
+	}
+	a.render(w, "routine_kind", page{Title: d.Label, Tab: "routine", Data: d})
+}
+
+type sessionEditData struct {
+	Session    *Session
+	KindLabel  string
+	Library    []Exercise
+	PerWeek    []int
+	SetsOpts   []int
+	DayLetters []string
+}
+
+// handleRoutineSession is step three: one workout's exercises and schedule.
+func (a *App) handleRoutineSession(w http.ResponseWriter, r *http.Request, id int64) error {
+	s, err := sessionByID(a.db, id)
+	if err != nil {
+		return err
+	}
+	lib, err := libraryExercises(a.db, s.Kind)
+	if err != nil {
+		return err
+	}
+	a.render(w, "routine_session", page{Title: s.Name, Tab: "routine", Data: sessionEditData{
+		Session: s, KindLabel: kindLabel(s.Kind), Library: lib, PerWeek: []int{1, 2, 3, 4, 5, 6, 7},
+		SetsOpts: []int{1, 2, 3, 4, 5, 6}, DayLetters: dayLetters,
 	}})
+	return nil
 }
 
 func formInt(r *http.Request, key string, lo, hi, def int) int {
@@ -331,13 +403,21 @@ func pathID(r *http.Request) (int64, bool) {
 	return id, err == nil
 }
 
-// done answers an edit: 204 for the page's background autosave, else back to the editor.
-func done(w http.ResponseWriter, r *http.Request, anchor string) {
+// done answers an edit: 204 for the page's background autosave, else back to a page.
+func done(w http.ResponseWriter, r *http.Request, back string) {
 	if r.Header.Get("X-Autosave") == "1" {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	http.Redirect(w, r, "/routine/edit"+anchor, http.StatusSeeOther)
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+func sessionPage(id int64) string { return fmt.Sprintf("/routine/edit/session/%d", id) }
+
+func (a *App) kindPageOf(sessionID int64) string {
+	var kind string
+	_ = a.db.QueryRow(`SELECT kind FROM sessions WHERE id=?`, sessionID).Scan(&kind)
+	return "/routine/edit/" + kind
 }
 
 // editRoutine wraps draft-editing handlers: the row must belong to the draft.
@@ -370,6 +450,23 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /routine", a.handleRoutine)
 	mux.HandleFunc("POST /routine/draft", a.handleRoutineDraft)
 	mux.HandleFunc("GET /routine/edit", a.handleRoutineEdit)
+	mux.HandleFunc("GET /routine/edit/{kind}", a.handleRoutineKind)
+	mux.HandleFunc("GET /routine/edit/session/{id}", a.editRoutine("session", a.handleRoutineSession))
+	mux.HandleFunc("POST /routine/edit/target", func(w http.ResponseWriter, r *http.Request) {
+		did, err := a.draftID()
+		kind := r.FormValue("kind")
+		if err != nil || !validKind(kind) {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		n := formInt(r, "per_week", 0, 14, 0)
+		if _, err := a.db.Exec(`INSERT INTO routine_kinds (routine_id, kind, per_week) VALUES (?,?,?)
+			ON CONFLICT(routine_id, kind) DO UPDATE SET per_week=excluded.per_week`, did, kind, n); err != nil {
+			a.fail(w, err)
+			return
+		}
+		done(w, r, "/routine/edit")
+	})
 
 	mux.HandleFunc("POST /routine/edit/name", func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimSpace(r.FormValue("name"))
@@ -380,7 +477,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 			a.fail(w, err)
 			return
 		}
-		done(w, r, "")
+		done(w, r, "/routine/edit")
 	})
 	mux.HandleFunc("POST /routine/edit/session/add", func(w http.ResponseWriter, r *http.Request) {
 		did, err := a.draftID()
@@ -404,7 +501,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 			return
 		}
 		id, _ := res.LastInsertId()
-		http.Redirect(w, r, fmt.Sprintf("/routine/edit#s%d", id), http.StatusSeeOther)
+		http.Redirect(w, r, sessionPage(id), http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /routine/edit/session/{id}", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
 		schedule := r.FormValue("schedule")
@@ -423,21 +520,31 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		if _, err := a.db.Exec(`UPDATE sessions SET name=?, schedule=?, per_week=?, days=? WHERE id=?`, name, schedule, per, joinDays(days), id); err != nil {
 			return err
 		}
-		done(w, r, fmt.Sprintf("#s%d", id))
+		done(w, r, sessionPage(id))
+		return nil
+	}))
+	// The +/- on the type page: times a week for one workout.
+	mux.HandleFunc("POST /routine/edit/session/{id}/count", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
+		n := formInt(r, "per_week", 1, 7, 1)
+		if _, err := a.db.Exec(`UPDATE sessions SET schedule='week', per_week=? WHERE id=?`, n, id); err != nil {
+			return err
+		}
+		done(w, r, a.kindPageOf(id))
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/session/{id}/delete", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
+		back := a.kindPageOf(id)
 		if _, err := a.db.Exec(`DELETE FROM sessions WHERE id=?`, id); err != nil {
 			return err
 		}
-		done(w, r, "")
+		done(w, r, back)
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/session/{id}/move", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
 		if err := move(a.db, "sessions", "routine_id", id, r.FormValue("dir") == "up"); err != nil {
 			return err
 		}
-		done(w, r, fmt.Sprintf("#s%d", id))
+		done(w, r, a.kindPageOf(id))
 		return nil
 	}))
 	// Typing an exercise: use the library entry if it exists, else create it.
@@ -445,7 +552,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /routine/edit/session/{id}/quick-add", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
 		name := strings.TrimSpace(r.FormValue("name"))
 		if name == "" {
-			done(w, r, fmt.Sprintf("#s%d", id))
+			done(w, r, sessionPage(id))
 			return nil
 		}
 		var kind string
@@ -470,7 +577,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		if err := a.addToSession(id, exID); err != nil {
 			return err
 		}
-		done(w, r, fmt.Sprintf("#s%d", id))
+		done(w, r, sessionPage(id))
 		return nil
 	}))
 	mux.HandleFunc("GET /routine/edit/session/{id}/add", a.editRoutine("session", a.handlePicker))
@@ -485,7 +592,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 				return err
 			}
 		}
-		done(w, r, fmt.Sprintf("#s%d", id))
+		done(w, r, sessionPage(id))
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/session/{id}/new-exercise", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
@@ -514,7 +621,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		if err := a.addToSession(id, exID); err != nil {
 			return err
 		}
-		done(w, r, fmt.Sprintf("#s%d", id))
+		done(w, r, sessionPage(id))
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/item/{id}", a.editRoutine("item", func(w http.ResponseWriter, r *http.Request, id int64) error {
@@ -535,7 +642,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 				return err
 			}
 		}
-		done(w, r, fmt.Sprintf("#s%d", a.sessionOfItem(id)))
+		done(w, r, sessionPage(a.sessionOfItem(id)))
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/item/{id}/delete", a.editRoutine("item", func(w http.ResponseWriter, r *http.Request, id int64) error {
@@ -543,14 +650,14 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		if _, err := a.db.Exec(`DELETE FROM session_exercises WHERE id=?`, id); err != nil {
 			return err
 		}
-		done(w, r, fmt.Sprintf("#s%d", sid))
+		done(w, r, sessionPage(sid))
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/item/{id}/move", a.editRoutine("item", func(w http.ResponseWriter, r *http.Request, id int64) error {
 		if err := move(a.db, "session_exercises", "session_id", id, r.FormValue("dir") == "up"); err != nil {
 			return err
 		}
-		done(w, r, fmt.Sprintf("#s%d", a.sessionOfItem(id)))
+		done(w, r, sessionPage(a.sessionOfItem(id)))
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/activate", func(w http.ResponseWriter, r *http.Request) {

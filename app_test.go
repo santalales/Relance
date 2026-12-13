@@ -123,7 +123,7 @@ func TestPagesAndLogging(t *testing.T) {
 	if body := get(t, h, "/"); !strings.Contains(body, "Lower body") || !strings.Contains(body, "70 × 6 · 3 sets") || !strings.Contains(body, "0/3 this week") || !strings.Contains(body, "Crab walk with band") {
 		t.Errorf("today page:\n%s", body)
 	}
-	if body := get(t, h, "/week"); !strings.Contains(body, "Upper body 1/1") || !strings.Contains(body, "Physio 0/3") {
+	if body := get(t, h, "/week"); !strings.Contains(body, "Gym 1/2") || !strings.Contains(body, "Mobility 0/3") {
 		t.Errorf("week page totals missing:\n%s", body)
 	}
 	if body := get(t, h, "/progress"); !strings.Contains(body, "Bench Press") || !strings.Contains(body, "Nothing logged yet") {
@@ -204,6 +204,23 @@ func TestRoutineVersioning(t *testing.T) {
 	_ = app.db.QueryRow(`SELECT id FROM exercises WHERE name='Bulgarian Split Squat'`).Scan(&bulgarian)
 	call(t, h, "POST", "/routine/edit/session/"+sid+"/add", url.Values{"ex": {strconv.FormatInt(bulgarian, 10)}})
 	get(t, h, "/routine/edit/session/"+sid+"/add")
+	// The three editor steps render.
+	if body := get(t, h, "/routine/edit"); !strings.Contains(body, "Upper body, Legs") {
+		t.Errorf("overview missing gym workouts:\n%s", body)
+	}
+	if body := get(t, h, "/routine/edit/gym"); !strings.Contains(body, "Goal: 2 a week") {
+		t.Errorf("gym page:\n%s", body)
+	}
+	if body := get(t, h, "/routine/edit/session/"+sid); !strings.Contains(body, "Front Squat") {
+		t.Errorf("workout page")
+	}
+	// Goal per type, and one workout done twice a week from the +/- on the type page.
+	call(t, h, "POST", "/routine/edit/target", url.Values{"kind": {"gym"}, "per_week": {"3"}})
+	var upper int64
+	_ = app.db.QueryRow(`SELECT s.id FROM sessions s JOIN routines r ON r.id=s.routine_id WHERE r.status='draft' AND s.name='Upper body'`).Scan(&upper)
+	if rec := call(t, h, "POST", "/routine/edit/session/"+strconv.FormatInt(upper, 10)+"/count", url.Values{"per_week": {"2"}}); rec.Header().Get("Location") != "/routine/edit/gym" {
+		t.Errorf("count: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
 	call(t, h, "POST", "/routine/edit/session/"+sid+"/new-exercise", url.Values{"name": {"Copenhagen Plank"}, "muscle": {"Core"}, "step": {"0"}})
 	// A new mobility list, 2 times a week, with a typed exercise that isn't in the library.
 	rec := call(t, h, "POST", "/routine/edit/session/add", url.Values{"kind": {"mobility"}, "name": {"Mobility"}})
@@ -211,7 +228,7 @@ func TestRoutineVersioning(t *testing.T) {
 		t.Fatalf("add list: %d", rec.Code)
 	}
 	var mob int64
-	_ = app.db.QueryRow(`SELECT s.id FROM sessions s JOIN routines r ON r.id=s.routine_id WHERE r.status='draft' AND s.kind='mobility'`).Scan(&mob)
+	_ = app.db.QueryRow(`SELECT s.id FROM sessions s JOIN routines r ON r.id=s.routine_id WHERE r.status='draft' AND s.kind='mobility' ORDER BY s.id DESC LIMIT 1`).Scan(&mob)
 	ms := strconv.FormatInt(mob, 10)
 	call(t, h, "POST", "/routine/edit/session/"+ms, url.Values{"name": {"Mobility"}, "schedule": {"week"}, "per_week": {"2"}})
 	call(t, h, "POST", "/routine/edit/session/"+ms+"/quick-add", url.Values{"name": {"Cat-cow"}})
@@ -233,6 +250,9 @@ func TestRoutineVersioning(t *testing.T) {
 	mobility := sessionNamed(t, app, "Mobility")
 	if mobility.Kind != "mobility" || mobility.Target() != 2 || len(mobility.Exercises) != 2 {
 		t.Fatalf("mobility list wrong: %+v", mobility)
+	}
+	if up := sessionNamed(t, app, "Upper body"); up.Schedule != "week" || up.Target() != 2 || act.Targets["gym"] != 3 {
+		t.Fatalf("counts wrong: upper %+v, gym goal %d", up, act.Targets["gym"])
 	}
 	if body := get(t, h, "/"); !strings.Contains(body, "0/2 this week") {
 		t.Errorf("mobility not on Today")

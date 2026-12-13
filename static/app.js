@@ -73,6 +73,35 @@
     });
   });
 
+  // +/- steppers: save in the background and update the number in place.
+  document.querySelectorAll("form[data-stepper]").forEach((form) => {
+    const out = form.querySelector("output");
+    const [minus, plus] = form.querySelectorAll("button[name=per_week]");
+    const min = Number(form.dataset.min), max = Number(form.dataset.max);
+    form.addEventListener("click", async (ev) => {
+      const b = ev.target.closest("button[name=per_week]");
+      if (!b) return;
+      ev.preventDefault();
+      const n = Number(b.value);
+      if (n < min || n > max) return;
+      const data = new URLSearchParams(new FormData(form));
+      data.set("per_week", String(n));
+      const old = out.textContent;
+      const show = (v) => {
+        out.textContent = String(v);
+        minus.value = String(v - 1); plus.value = String(v + 1);
+        minus.disabled = v <= min; plus.disabled = v >= max;
+      };
+      show(n);
+      try {
+        const res = await fetch(form.action, { method: "POST", body: data, headers: { "X-Autosave": "1" }, credentials: "same-origin" });
+        if (!res.ok) throw new Error(res.status);
+      } catch {
+        show(Number(old));
+      }
+    });
+  });
+
   // Select the whole value when tapping a number field, so typing replaces it.
   document.addEventListener("focusin", (ev) => {
     const el = ev.target;

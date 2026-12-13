@@ -59,6 +59,7 @@ type Routine struct {
 	Start    string
 	End      string
 	Sessions []Session
+	Targets  map[string]int // times a week per kind
 }
 
 // Of returns the routine's sessions of one kind.
@@ -192,7 +193,21 @@ func loadRoutine(db *sql.DB, where string, args ...any) (*Routine, error) {
 		rows.Close()
 	}
 
-	return r, nil
+	r.Targets = map[string]int{}
+	rows, err = db.Query(`SELECT kind, per_week FROM routine_kinds WHERE routine_id=?`, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k string
+		var n int
+		if err := rows.Scan(&k, &n); err != nil {
+			return nil, err
+		}
+		r.Targets[k] = n
+	}
+	return r, rows.Err()
 }
 
 func activeRoutine(db *sql.DB) (*Routine, error) { return loadRoutine(db, `status='active'`) }

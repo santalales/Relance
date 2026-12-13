@@ -214,3 +214,22 @@ h3 { font-size: 16px; margin: 0; font-weight: 600; }
 .result:first-child { border-top: 0; }
 .result.filtered { display: none; }
 .result[hidden] { display: none; }
+
+/* Routine editor steps */
+.card.flush { padding: 0; gap: 0; }
+.krow { display: grid; grid-template-columns: 1fr auto 18px; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.krow:first-child { border-top: 0; }
+.kname { display: flex; flex-direction: column; color: var(--fg); min-width: 0; }
+.kname .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chev { color: var(--muted); font-size: 22px; text-align: center; }
+.stepper { display: inline-flex; align-items: center; gap: 4px; }
+.stepper button { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.stepper button:disabled { opacity: .35; cursor: default; }
+.stepper output { min-width: 26px; text-align: center; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+.kblock { padding: 12px 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.kblock:first-child { border-top: 0; }
+.sess summary { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; cursor: pointer; list-style: none; }
+.sess summary::-webkit-details-marker { display: none; }
+.sess summary span:first-child::after { content: " ›"; color: var(--muted); }
+.sess[open] summary span:first-child::after { content: " ⌄"; }
+.items li:first-child { border-top: 0; padding-top: 0; }

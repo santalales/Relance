@@ -33,12 +33,12 @@ var migrations = []string{
 	// intervals.icu cache, settings.
 	`
 -- One library for every kind of exercise. Strength exercises have a main
--- muscle and a weight step; physio, mobility, stretch and foam-roller
--- exercises are just names.
+-- muscle and a weight step; mobility (including physio), stretch and
+-- foam-roller exercises are just names.
 CREATE TABLE exercises (
   id      INTEGER PRIMARY KEY,
   name    TEXT NOT NULL,
-  kind    TEXT NOT NULL CHECK (kind IN ('gym','physio','mobility','stretch','foam')),
+  kind    TEXT NOT NULL CHECK (kind IN ('gym','mobility','stretch','foam')),
   muscle  TEXT NOT NULL DEFAULT '',
   step_kg REAL NOT NULL DEFAULT 2.5,
   custom  INTEGER NOT NULL DEFAULT 0
@@ -58,12 +58,12 @@ CREATE TABLE routines (
 );
 CREATE UNIQUE INDEX one_draft_one_active ON routines(status) WHERE status IN ('draft','active');
 
--- A session is a list of exercises of one kind: a gym session, a physio
--- routine, a stretch routine... scheduled either N times a week or on days.
+-- A session is a list of exercises of one kind: a gym workout, a mobility
+-- or physio routine, a stretch routine... scheduled N times a week or on days.
 CREATE TABLE sessions (
   id         INTEGER PRIMARY KEY,
   routine_id INTEGER NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
-  kind       TEXT NOT NULL CHECK (kind IN ('gym','physio','mobility','stretch','foam')),
+  kind       TEXT NOT NULL CHECK (kind IN ('gym','mobility','stretch','foam')),
   name       TEXT NOT NULL,
   position   INTEGER NOT NULL,
   schedule   TEXT NOT NULL DEFAULT 'week' CHECK (schedule IN ('week','days')),
@@ -98,6 +98,14 @@ CREATE TABLE sets (
   reps        INTEGER NOT NULL
 );
 CREATE INDEX sets_by_exercise ON sets(exercise_id);
+
+-- How many times a week the routine asks for each type (gym, mobility...).
+CREATE TABLE routine_kinds (
+  routine_id INTEGER NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('gym','mobility','stretch','foam')),
+  per_week   INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (routine_id, kind)
+);
 
 -- Exercises shown in Progress, in order.
 CREATE TABLE progress_exercises (
@@ -147,11 +155,10 @@ func migrate(db *sql.DB) error {
 
 // Kinds of session, in the order the app shows them.
 var kinds = []struct{ Key, Label, Single string }{
-	{"gym", "Gym", "gym session"},
-	{"physio", "Physio", "physio list"},
-	{"mobility", "Mobility", "mobility list"},
-	{"stretch", "Stretching", "stretch list"},
-	{"foam", "Foam rolling", "foam roller list"},
+	{"gym", "Gym", "workout"},
+	{"mobility", "Mobility", "mobility routine"},
+	{"stretch", "Stretching", "stretch routine"},
+	{"foam", "Foam rolling", "foam roller routine"},
 }
 
 func kindLabel(k string) string {
@@ -229,9 +236,9 @@ var library = []libExercise{
 
 // Starting libraries for the other kinds (names only).
 var otherLibrary = map[string][]string{
-	"physio": {"Crab walk with band", "Single-leg Romanian Deadlift", "Stability-Ball Back Extension", "Kneeling side-plank leg raise",
-		"Bird dog", "Dead bug", "Clamshell", "Glute bridge", "McGill curl-up", "Side plank", "Single-leg balance"},
-	"mobility": {"Cat-cow", "90/90 hip switch", "World's greatest stretch", "Thoracic extension on foam roller",
+	"mobility": {"Crab walk with band", "Single-leg Romanian Deadlift", "Stability-Ball Back Extension", "Kneeling side-plank leg raise",
+		"Bird dog", "Dead bug", "Clamshell", "Glute bridge", "McGill curl-up", "Side plank", "Single-leg balance",
+		"Cat-cow", "90/90 hip switch", "World's greatest stretch", "Thoracic extension on foam roller",
 		"Ankle dorsiflexion rock", "Hip CARs", "Deep squat hold", "Thread the needle"},
 	"stretch": {"Couch Stretch / Hip Flexor + Quad", "Seated Single-Leg Hamstring Stretch", "Adductor Rock-Back Stretch",
 		"Figure-4 Glute Stretch", "Open-Book Thoracic Rotation", "Calf stretch", "Pigeon pose", "Child's pose", "Doorway pec stretch"},
@@ -256,7 +263,7 @@ var seedSessions = []struct {
 	{"gym", "Upper body", "0", []seedItem{{"Chest-supported Row", 8, 0, ""}, {"Pull-up", 6, 0, ""}, {"Incline Dumbbell Press", 8, 0, ""},
 		{"Seated Dumbbell Shoulder Press", 10, 0, ""}, {"Reverse Cable Fly", 12, 0, ""}, {"Pallof press", 10, 0, ""}}},
 	{"gym", "Lower body", "2", []seedItem{{"Front Squat", 6, 80, ""}, {"Single-Leg Leg Press", 8, 0, ""}, {"Calf Raise", 15, 0, ""}, {"Cable Hip Flexion", 8, 0, ""}}},
-	{"physio", "Physio", "0,2,3", []seedItem{{"Crab walk with band", 0, 0, "3 × 20"}, {"Single-leg Romanian Deadlift", 0, 0, "3 × 12"},
+	{"mobility", "Physio", "0,2,3", []seedItem{{"Crab walk with band", 0, 0, "3 × 20"}, {"Single-leg Romanian Deadlift", 0, 0, "3 × 12"},
 		{"Stability-Ball Back Extension", 0, 0, "3 × 12"}, {"Kneeling side-plank leg raise", 0, 0, "3 × 8"}}},
 	{"stretch", "Stretch", "0,4", []seedItem{{"Couch Stretch / Hip Flexor + Quad", 0, 0, "90 s each side"}, {"Seated Single-Leg Hamstring Stretch", 0, 0, "90 s each side"},
 		{"Adductor Rock-Back Stretch", 0, 0, "90 s each side"}, {"Figure-4 Glute Stretch", 0, 0, "90 s each side"}, {"Open-Book Thoracic Rotation", 0, 0, "90 s each side"}}},
@@ -302,6 +309,11 @@ func seed(db *sql.DB) error {
 		return err
 	}
 	rid, _ := res.LastInsertId()
+	for kind, n := range map[string]int{"gym": 2, "mobility": 3, "stretch": 2, "foam": 4} {
+		if _, err := tx.Exec(`INSERT INTO routine_kinds (routine_id, kind, per_week) VALUES (?,?,?)`, rid, kind, n); err != nil {
+			return err
+		}
+	}
 	for i, s := range seedSessions {
 		res, err := tx.Exec(`INSERT INTO sessions (routine_id, kind, name, position, schedule, per_week, days) VALUES (?,?,?,?,'days',?,?)`,
 			rid, s.kind, s.name, i+1, len(parseDays(s.days)), s.days)

@@ -18,7 +18,7 @@ import (
 
 // assetVersion busts browser caches when static files change
 // (keep static/sw.js in step).
-const assetVersion = "3"
+const assetVersion = "4"
 
 type page struct {
 	Title string
@@ -37,9 +37,10 @@ var funcs = template.FuncMap{
 	"hasDay":   hasDay,
 	"kg":       kg,
 	"add":      func(a, b int) int { return a + b },
+	"sub":      func(a, b int) int { return a - b },
 }
 
-var pageNames = []string{"today", "log", "week", "progress", "login", "routine", "routine_edit", "pick", "settings"}
+var pageNames = []string{"today", "log", "week", "progress", "login", "routine", "routine_edit", "routine_kind", "routine_session", "pick", "settings"}
 
 func mustPages() map[string]*pageTemplate {
 	out := map[string]*pageTemplate{}
@@ -230,7 +231,7 @@ func (a *App) handleToday(w http.ResponseWriter, r *http.Request) {
 	a.render(w, "today", page{Title: "Today", Tab: "today", Data: data})
 }
 
-// handleDone ticks a physio, mobility, stretch or foam-roller session for a date.
+// handleDone ticks a mobility, stretch or foam-roller routine for a date.
 func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
 	date := r.FormValue("date")
 	sid, err := strconv.ParseInt(r.FormValue("session"), 10, 64)
@@ -574,9 +575,15 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Totals = []string{fmt.Sprintf("Training %s h · load %d", hm(rideSec), rideLoad)}
 	if ref != nil {
+		byKind := map[string]int{}
+		for key, n := range done {
+			byKind[strings.SplitN(key, "|", 2)[0]] += n
+		}
 		var parts []string
-		for _, s := range ref.Sessions {
-			parts = append(parts, fmt.Sprintf("%s %d/%d", s.Name, done[sessionKey(s.Kind, s.Name)], s.Target()))
+		for _, k := range kinds {
+			if t := ref.Targets[k.Key]; t > 0 || byKind[k.Key] > 0 {
+				parts = append(parts, fmt.Sprintf("%s %d/%d", k.Label, byKind[k.Key], t))
+			}
 		}
 		data.Totals = append(data.Totals, strings.Join(parts, " · "))
 	}

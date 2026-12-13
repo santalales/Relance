@@ -1,0 +1,26 @@
+{{define "content"}}{{with .Data}}{{$d := .}}
+<header class="head row"><a class="nav" href="/routine/edit" aria-label="Back">‹</a><h1>{{.Label}}</h1><span class="nav"></span></header>
+<p class="sub center">Goal: {{.Target}} a week · planned: {{.Planned}}{{if and .Target (ne .Planned .Target)}} <span class="warn">({{if gt .Planned .Target}}more{{else}}fewer{{end}} than the goal)</span>{{end}}</p>
+
+{{if .Sessions}}<section class="card flush">
+  {{range .Sessions}}<div class="krow">
+    <a class="kname" href="/routine/edit/session/{{.ID}}">
+      <b>{{.Name}}</b>
+      <span class="sub">{{len .Exercises}} exercise{{if ne (len .Exercises) 1}}s{{end}}</span>
+    </a>
+    {{if eq .Schedule "days"}}<a class="small" href="/routine/edit/session/{{.ID}}">{{schedule .}}</a>{{else}}
+    <form method="post" action="/routine/edit/session/{{.ID}}/count" class="stepper" data-stepper data-min="1" data-max="7">
+      <button type="submit" name="per_week" value="{{sub .PerWeek 1}}" aria-label="{{.Name}}: one fewer a week"{{if le .PerWeek 1}} disabled{{end}}>−</button>
+      <output aria-live="polite">{{.PerWeek}}</output>
+      <button type="submit" name="per_week" value="{{add .PerWeek 1}}" aria-label="{{.Name}}: one more a week">+</button>
+    </form>{{end}}
+    <a class="chev" href="/routine/edit/session/{{.ID}}" aria-hidden="true" tabindex="-1">›</a>
+  </div>{{end}}
+</section>{{else}}<p class="muted center">No {{.Single}}s yet.</p>{{end}}
+
+<form method="post" action="/routine/edit/session/add" class="addrow">
+  <input type="hidden" name="kind" value="{{.Key}}">
+  <input name="name" placeholder="New {{.Single}}, e.g. {{if eq .Key "gym"}}Full body{{else}}Morning{{end}}" aria-label="New {{.Single}} name" autocomplete="off">
+  <button class="btn" type="submit">Add</button>
+</form>
+{{end}}{{end}}

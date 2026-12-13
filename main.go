@@ -1,6 +1,6 @@
 // Command training is a small, fast personal training tracker:
 // gym sessions with progression targets, daily recovery ticks
-// (physio, foam roller, stretch) and a week view that includes
+// (mobility/physio, stretching, foam roller) and a week view that includes
 // rides from intervals.icu. One binary, one SQLite file.
 package main
 

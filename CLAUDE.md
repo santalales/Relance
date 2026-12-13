@@ -5,7 +5,7 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 ## What matters to Roy
 - Fast and minimal. No extra panels, summaries or numbers he didn't ask for. iPhone home-screen web app first.
 - Open source and free hosting only.
-- The routine is split by kind (gym, physio, mobility, stretch, foam). Each kind has lists (sessions) of exercises, typed or picked from the library, scheduled either N times a week or on days. Non-gym lists are ticked done per day (a workout row without sets). Gym and physio are separate, even on gym days.
+- The routine is split by kind (gym, mobility — physio counts as mobility —, stretch, foam), each with a times-a-week goal (`routine_kinds`). Each kind has workouts (sessions) of exercises, typed or picked from the library, done N times a week or on days. The editor is three pages: overview (goal per kind) → kind (workouts + counts) → workout (exercises). Keep it that way: no long single page. Non-gym lists are ticked done per day (a workout row without sets). Gym and physio are separate, even on gym days.
 - "Next gym session" shows only the nearest session still to do (overdue first, then planned days, then "any day" sessions).
 - Progress: one chart for the exercise picked from a list. The list is managed in Settings (chips to remove, search + category filter to add); defaults are Bench Press, Deadlift, Back Squat, Overhead Press, Pull-up.
 - Exercises are grouped by one main muscle only (no secondary muscles).

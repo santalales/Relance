@@ -1,70 +1,27 @@
-{{define "content"}}{{with .Data}}{{$d := .}}
+{{define "content"}}{{with .Data}}
 <header class="head row"><a class="nav" href="/routine" aria-label="Back">‹</a><h1>Edit routine</h1><span class="nav"></span></header>
 
 <form method="post" action="/routine/edit/name" data-autosave class="field">
   <label for="rname">Name</label><input id="rname" name="name" value="{{.Routine.Name}}" autocomplete="off">
 </form>
 
-<nav class="kindnav" aria-label="Types">{{range .Groups}}<a href="#k-{{.Key}}">{{.Label}}</a>{{end}}</nav>
-
-{{range .Groups}}{{$g := .}}
-<h2 class="sect" id="k-{{.Key}}">{{.Label}}</h2>
-<datalist id="lib-{{.Key}}">{{range .Library}}<option value="{{.Name}}">{{end}}</datalist>
-{{range .Sessions}}{{$s := .}}
-<section class="card" id="s{{.ID}}">
-  <form method="post" action="/routine/edit/session/{{.ID}}" data-autosave class="stack sched sched-{{.Schedule}}">
-    <input class="title-input" name="name" value="{{.Name}}" aria-label="List name" autocomplete="off">
-    <div class="seg two" role="radiogroup" aria-label="Schedule">
-      <label><input type="radio" name="schedule" value="week"{{if ne .Schedule "days"}} checked{{end}}><span>Times a week</span></label>
-      <label><input type="radio" name="schedule" value="days"{{if eq .Schedule "days"}} checked{{end}}><span>Days</span></label>
-    </div>
-    <div class="row only-week"><span>Times a week</span>
-      <select name="per_week" class="mini">{{range $d.PerWeek}}<option value="{{.}}"{{if eq . $s.PerWeek}} selected{{end}}>{{.}}</option>{{end}}</select>
-    </div>
-    <div class="days-pick only-days" role="group" aria-label="Days">
-      {{range $i, $l := $d.DayLetters}}<label class="daybox"><input type="checkbox" name="days" value="{{$i}}"{{if hasDay $s.Days $i}} checked{{end}}><span>{{$l}}</span></label>{{end}}
-    </div>
-  </form>
-  <ul class="items">
-    {{range .Exercises}}<li>
-      <form method="post" action="/routine/edit/item/{{.ID}}" data-autosave>
-        <div class="row"><b>{{.Exercise.Name}}</b>
-          <span class="tools">
-            <button type="submit" formaction="/routine/edit/item/{{.ID}}/move?dir=up" aria-label="Move {{.Exercise.Name}} up">↑</button>
-            <button type="submit" formaction="/routine/edit/item/{{.ID}}/move?dir=down" aria-label="Move {{.Exercise.Name}} down">↓</button>
-            <button type="submit" formaction="/routine/edit/item/{{.ID}}/delete" class="del" aria-label="Remove {{.Exercise.Name}}">✕</button>
-          </span>
-        </div>
-        {{if $s.IsGym}}<div class="itemrow">
-          <label>Sets <select name="sets" class="mini">{{$sets := .Sets}}{{range $d.SetsOpts}}<option value="{{.}}"{{if eq . $sets}} selected{{end}}>{{.}}</option>{{end}}</select></label>
-          <label>Reps <input name="reps" value="{{.Reps}}" inputmode="numeric" class="mini num"></label>
-          <label>Max kg <input name="max_kg" value="{{if .MaxKg}}{{kg .MaxKg}}{{end}}" inputmode="decimal" placeholder="—" class="mini num"></label>
-        </div>{{else}}<div class="itemrow">
-          <input name="dose" value="{{.Dose}}" placeholder="e.g. 3 × 12 or 90 s each side" class="mini wide" aria-label="{{.Exercise.Name}}: amount" autocomplete="off">
-        </div>{{end}}
-      </form>
-    </li>{{end}}
-  </ul>
-  <form method="post" action="/routine/edit/session/{{.ID}}/quick-add" class="addrow">
-    <input name="name" list="lib-{{$g.Key}}" placeholder="Type an exercise…" aria-label="Add an exercise to {{.Name}}" autocomplete="off">
-    <button class="btn" type="submit">Add</button>
-  </form>
-  <div class="tools-row">
-    <a class="link" href="/routine/edit/session/{{.ID}}/add">Browse the list</a>
-    <form method="post" class="inline">
-      <button type="submit" class="link" formaction="/routine/edit/session/{{.ID}}/move?dir=up">Move up</button>
-      <button type="submit" class="link" formaction="/routine/edit/session/{{.ID}}/move?dir=down">Move down</button>
-      <button type="submit" class="link danger" formaction="/routine/edit/session/{{.ID}}/delete" data-confirm="Remove {{.Name}}?">Remove</button>
+<p class="sub">How many times a week for each type. Tap a type to set up its workouts.</p>
+<section class="card flush">
+  {{range .Kinds}}<div class="krow">
+    <a class="kname" href="/routine/edit/{{.Key}}">
+      <b>{{.Label}}</b>
+      <span class="sub">{{if .Workouts}}{{.Names}}{{else}}No {{.Single}}s yet{{end}}</span>
+    </a>
+    <form method="post" action="/routine/edit/target" class="stepper" data-stepper data-min="0" data-max="14">
+      <input type="hidden" name="kind" value="{{.Key}}">
+      <button type="submit" name="per_week" value="{{sub .Target 1}}" aria-label="{{.Label}}: one fewer a week"{{if eq .Target 0}} disabled{{end}}>−</button>
+      <output aria-live="polite">{{.Target}}</output>
+      <button type="submit" name="per_week" value="{{add .Target 1}}" aria-label="{{.Label}}: one more a week">+</button>
     </form>
-  </div>
+    <a class="chev" href="/routine/edit/{{.Key}}" aria-hidden="true" tabindex="-1">›</a>
+  </div>{{end}}
 </section>
-{{end}}
-<form method="post" action="/routine/edit/session/add" class="addrow">
-  <input type="hidden" name="kind" value="{{.Key}}">
-  <input name="name" placeholder="New {{.Single}}" aria-label="New {{.Single}} name" autocomplete="off">
-  <button class="btn" type="submit">Add</button>
-</form>
-{{end}}
+<p class="sub center">Times a week</p>
 
 <section class="card">
   <p class="sub">{{if .HasActive}}Your current routine and everything logged under it are kept. These changes apply from today, {{.Today}}.{{else}}This routine applies from today, {{.Today}}.{{end}}</p>
