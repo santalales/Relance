@@ -480,7 +480,7 @@ func TestIntervalsSync(t *testing.T) {
 		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/activities"):
-			_, _ = w.Write([]byte(`[{"id":"i1","start_date_local":"2026-12-12T06:11:33","type":"Ride","name":"Morning Ride","moving_time":12067,"icu_training_load":221,"distance":98816.57},
+			_, _ = w.Write([]byte(`[{"id":"i1","start_date_local":"2026-12-12T06:11:33","type":"Ride","name":"Morning Ride","moving_time":12067,"icu_training_load":221,"distance":98816.57,"icu_weighted_avg_watts":231.4,"icu_intensity":78.5,"average_heartrate":141,"total_elevation_gain":1203,"icu_joules":2501000},
 			{"id":"i2","start_date_local":"2026-12-13T08:41:07","type":"WeightTraining","name":"Strength Training","moving_time":4226,"icu_training_load":26}]`))
 		case strings.HasSuffix(r.URL.Path, "/events"):
 			_, _ = w.Write([]byte(`[{"id":99,"start_date_local":"2026-12-14T00:00:00","category":"WORKOUT","type":"Ride","name":"DROPS Z4 4x5'","moving_time":4500,"icu_training_load":70},
@@ -510,6 +510,18 @@ func TestIntervalsSync(t *testing.T) {
 	}
 	if !strings.Contains(get(t, h, "/week?start=2026-12-06"), "load 221") {
 		t.Errorf("last week's page missing the ride")
+	}
+	if body := get(t, h, "/?date=2026-12-12"); !strings.Contains(body, `href="/activity/i1"`) {
+		t.Errorf("day page doesn't link the ride")
+	}
+	body := get(t, h, "/activity/i1")
+	for _, want := range []string{"231 W", "0.79", "141 bpm", "1203 m", "2501 kJ", "98.8 km", "3:21"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("activity page missing %q", want)
+		}
+	}
+	if rec := call(t, as(t, app, mustUser(t, app, "ana")), "GET", "/activity/i1", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("ana opened roy's ride: %d", rec.Code)
 	}
 	if !strings.Contains(get(t, h, "/settings"), "Connected") {
 		t.Errorf("settings should show connected")
@@ -563,4 +575,13 @@ func TestExtraWorkouts(t *testing.T) {
 	if rec := call(t, h, "POST", "/extra", url.Values{"date": {"2026-12-20"}, "kind": {"gym"}, "mode": {"sets"}}); rec.Code != http.StatusBadRequest {
 		t.Errorf("future extra: %d", rec.Code)
 	}
+}
+
+func mustUser(t *testing.T, app *App, name string) int64 {
+	t.Helper()
+	id, err := createUser(app.db, name, "password2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

@@ -40,7 +40,7 @@ var funcs = template.FuncMap{
 	"sub":      func(a, b int) int { return a - b },
 }
 
-var pageNames = []string{"today", "log", "week", "progress", "login", "signup", "routine", "routine_edit", "routine_kind", "routine_session", "pick", "settings", "extra"}
+var pageNames = []string{"today", "log", "week", "progress", "login", "signup", "routine", "routine_edit", "routine_kind", "routine_session", "pick", "settings", "extra", "activity"}
 
 func mustPages() map[string]*pageTemplate {
 	out := map[string]*pageTemplate{}
@@ -90,6 +90,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /log/{id}", a.handleLogForm)
 	mux.HandleFunc("POST /log/{id}", a.handleLogSave)
 	mux.HandleFunc("GET /week", a.handleWeek)
+	mux.HandleFunc("GET /activity/{id}", a.handleActivity)
 	mux.HandleFunc("GET /progress", a.handleProgress)
 	mux.HandleFunc("GET /backup.db", a.handleBackup)
 	a.routineEditRoutes(mux)

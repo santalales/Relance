@@ -257,3 +257,4 @@ a.act[href] span:first-child { color: var(--accent); }
 .rtog:disabled { cursor: default; opacity: .7; }
 .links li { padding: 4px 0; }
 .linkbtn { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+.stats td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }

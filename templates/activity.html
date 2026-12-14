@@ -1,0 +1,8 @@
+{{define "content"}}{{with .Data}}
+<header class="head row"><a class="nav" href="{{.Back}}" aria-label="Back">‹</a><h1>{{.Name}}</h1><span class="nav"></span></header>
+<p class="center muted small">{{.Type}} · {{.DateLabel}}</p>
+<section class="card">
+  <table class="list stats">{{range .Stats}}<tr><td>{{.Label}}</td><td>{{.Value}}</td></tr>{{end}}</table>
+</section>
+<a class="btn" href="{{.Link}}" target="_blank" rel="noopener">Open in intervals.icu</a>
+{{end}}{{end}}

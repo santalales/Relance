@@ -64,6 +64,20 @@ type ivActivity struct {
 	Moving   *int     `json:"moving_time"`
 	Load     *float64 `json:"icu_training_load"`
 	Distance *float64 `json:"distance"`
+	// Detail for the activity page.
+	Elapsed    *float64 `json:"elapsed_time"`
+	Elevation  *float64 `json:"total_elevation_gain"`
+	AvgSpeed   *float64 `json:"average_speed"`
+	AvgWatts   *float64 `json:"icu_average_watts"`
+	NPWatts    *float64 `json:"icu_weighted_avg_watts"`
+	Intensity  *float64 `json:"icu_intensity"`
+	AvgHR      *float64 `json:"average_heartrate"`
+	MaxHR      *float64 `json:"max_heartrate"`
+	Cadence    *float64 `json:"average_cadence"`
+	Joules     *float64 `json:"icu_joules"`
+	Calories   *float64 `json:"calories"`
+	Decoupling *float64 `json:"decoupling"`
+	RPE        *float64 `json:"icu_rpe"`
 }
 
 type ivEvent struct {
@@ -130,8 +144,18 @@ func (iv *Intervals) Sync(ctx context.Context, uid int64, from, to string) error
 		if a.ID == "" {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO activities (user_id, id, date, type, name, moving_s, load, distance_m) VALUES (?,?,?,?,?,?,?,?)`,
-			uid, a.ID, day(a.Start), a.Type, a.Name, intOrNil(a.Moving), roundOrNil(a.Load), floatOrNil(a.Distance)); err != nil {
+		var kj *float64
+		if a.Joules != nil {
+			v := *a.Joules / 1000
+			kj = &v
+		}
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO activities (user_id, id, date, type, name, moving_s, load, distance_m,
+			elapsed_s, elevation_m, avg_speed, avg_watts, np_watts, intensity, avg_hr, max_hr, cadence, kj, calories, decoupling, rpe)
+			VALUES (?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			uid, a.ID, day(a.Start), a.Type, a.Name, intOrNil(a.Moving), roundOrNil(a.Load), floatOrNil(a.Distance),
+			roundOrNil(a.Elapsed), floatOrNil(a.Elevation), floatOrNil(a.AvgSpeed), roundOrNil(a.AvgWatts), roundOrNil(a.NPWatts),
+			floatOrNil(a.Intensity), roundOrNil(a.AvgHR), roundOrNil(a.MaxHR), floatOrNil(a.Cadence), roundOrNil(kj),
+			roundOrNil(a.Calories), floatOrNil(a.Decoupling), roundOrNil(a.RPE)); err != nil {
 			return err
 		}
 	}
