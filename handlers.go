@@ -11,12 +11,13 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // assetVersion busts browser caches when static files change
 // (keep static/sw.js in step).
-const assetVersion = "8"
+const assetVersion = "9"
 
 type page struct {
 	Title string
@@ -96,7 +97,19 @@ func (a *App) routes() http.Handler {
 	a.routineEditRoutes(mux)
 	a.extraRoutes(mux)
 	a.settingsRoutes(mux)
-	return securityHeaders(a.requireAuth(mux))
+	return securityHeaders(a.requireAuth(a.draftEdits(mux)))
+}
+
+// draftEdits records the time of every change to the routine being edited.
+func (a *App) draftEdits(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r)
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/routine/") {
+			if u := uid(r); u != 0 {
+				a.touchDraft(u)
+			}
+		}
+	})
 }
 
 func cacheForever(h http.Handler) http.Handler {
@@ -117,7 +130,7 @@ func securityHeaders(h http.Handler) http.Handler {
 
 // weekCounts counts the user's sessions done in the week holding d, by kind and name.
 func (a *App) weekCounts(u int64, d time.Time) (map[string]int, error) {
-	ws := weekStart(d)
+	ws := weekStart(d, a.firstDay(u))
 	wk, err := workoutsBetween(a.db, u, ws.Format(dateFmt), ws.AddDate(0, 0, 6).Format(dateFmt))
 	if err != nil {
 		return nil, err

@@ -2,11 +2,16 @@
 <header class="head"><h1>Settings</h1></header>
 
 <section class="card">
-  <h2>Appearance</h2>
+  <h2>Display</h2>
   <form method="post" action="/settings/theme" data-autosave data-theme-form class="seg" role="radiogroup" aria-label="Theme">
     <label><input type="radio" name="theme" value="system"{{if eq .Theme "system"}} checked{{end}}><span>System</span></label>
     <label><input type="radio" name="theme" value="light"{{if eq .Theme "light"}} checked{{end}}><span>Light</span></label>
     <label><input type="radio" name="theme" value="dark"{{if eq .Theme "dark"}} checked{{end}}><span>Dark</span></label>
+  </form>
+  <p class="sub">Week starts on</p>
+  <form method="post" action="/settings/week-start" data-autosave class="seg two" role="radiogroup" aria-label="Week starts on">
+    <label><input type="radio" name="week_start" value="0"{{if eq .WeekStart 0}} checked{{end}}><span>Sunday</span></label>
+    <label><input type="radio" name="week_start" value="1"{{if eq .WeekStart 1}} checked{{end}}><span>Monday</span></label>
   </form>
 </section>
 

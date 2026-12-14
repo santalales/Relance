@@ -60,6 +60,8 @@ h2 { font-size: 17px; margin: 0; font-weight: 600; }
 .ex td.next { text-align: right; font-weight: 600; white-space: nowrap; padding-left: 10px; }
 .ex td.next .sub { font-weight: 400; white-space: normal; max-width: 160px; margin-left: auto; }
 .list td + td { text-align: right; }
+.list tr:first-child td { border-top: 0; padding-top: 0; }
+.list tr:last-child td { padding-bottom: 0; }
 .act { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; }
 .act.plan span:first-child::before { content: "Planned · "; color: var(--muted); }
 .act.plan { opacity: .75; }

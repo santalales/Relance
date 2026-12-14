@@ -1,6 +1,8 @@
 {{define "content"}}{{with .Data}}
 <header class="head between"><h1>Routine</h1>{{with .Routine}}<span class="muted small">{{$.Data.Weeks}}</span>{{end}}</header>
-{{if .Draft}}<section class="card notice"><p>You have changes that aren't in use yet.</p><a class="btn primary" href="/routine/edit">Continue editing</a></section>{{end}}
+{{if .Draft}}<section class="card notice"><p>You have changes that aren't in use yet. They are dropped after an hour without edits.</p>
+  <a class="btn primary" href="/routine/edit">Continue editing</a>
+  <form method="post" action="/routine/edit/discard"><button class="btn danger" type="submit" data-confirm="Discard these changes?">Discard changes</button></form></section>{{end}}
 {{with .Routine}}{{$r := .}}<p class="muted">{{.Name}}</p>
 <section class="card flush">
   {{range $.Data.Groups}}{{if or .Sessions (index $r.Targets .Key)}}<div class="kblock">

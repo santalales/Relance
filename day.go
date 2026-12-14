@@ -26,6 +26,7 @@ type exLine struct {
 
 // setsCard is a session logged with sets: done that day, or due.
 type setsCard struct {
+	SessionID          int64
 	Label, Status, URL string
 	Done, Warn         bool
 	Lines              []exLine
@@ -36,6 +37,7 @@ type dayData struct {
 	PrevURL, NextURL string
 	IsToday, CanLog  bool
 	NoRoutine        bool
+	HasTodo, HasDone bool // anything left, anything done (to split the page)
 	Ticks            []tickButton
 	Cards            []setsCard
 	Acts             []actView
@@ -108,7 +110,7 @@ func (a *App) handleDay(w http.ResponseWriter, r *http.Request) {
 	shown := map[string]bool{}
 	var due []Session
 	if rt != nil {
-		if due, err = dueSets(a.db, u, rt, d, today); err != nil {
+		if due, err = dueSets(a.db, u, rt, d, today, a.firstDay(u)); err != nil {
 			a.fail(w, err)
 			return
 		}
@@ -164,7 +166,7 @@ func (a *App) handleDay(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, err)
 			return
 		}
-		data.Cards = append(data.Cards, setsCard{Label: wk.SessionName, Status: "Done", Done: true, Lines: lines,
+		data.Cards = append(data.Cards, setsCard{SessionID: wk.SessionID, Label: wk.SessionName, Status: "Done", Done: true, Lines: lines,
 			URL: fmt.Sprintf("/log/%d?date=%s", wk.SessionID, ds)})
 	}
 	for _, s := range due {
@@ -173,7 +175,7 @@ func (a *App) handleDay(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		shown[key] = true
-		c := setsCard{Label: s.Name, Status: "This week"}
+		c := setsCard{SessionID: s.ID, Label: s.Name, Status: "This week"}
 		switch {
 		case s.PlannedOn(int(d.Weekday())) && d.Before(today):
 			c.Status, c.Warn = "Not logged", true
@@ -201,6 +203,18 @@ func (a *App) handleDay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Acts = actViews(acts[ds])
+	for _, c := range data.Cards {
+		data.HasDone = data.HasDone || c.Done
+		data.HasTodo = data.HasTodo || !c.Done
+	}
+	for _, t := range data.Ticks {
+		data.HasDone = data.HasDone || t.Done
+		data.HasTodo = data.HasTodo || !t.Done
+	}
+	for _, ac := range data.Acts {
+		data.HasDone = data.HasDone || !ac.Planned
+		data.HasTodo = data.HasTodo || ac.Planned
+	}
 	a.render(w, r, "today", page{Title: data.Title, Tab: "today", Data: data})
 }
 
@@ -209,7 +223,7 @@ func (a *App) handleDay(w http.ResponseWriter, r *http.Request) {
 // this week, or else the "N times a week" session done least so far. Nothing
 // from later days is shown. Workouts count by session name, so a routine
 // change mid-week keeps the count.
-func dueSets(db *sql.DB, uid int64, r *Routine, d, today time.Time) ([]Session, error) {
+func dueSets(db *sql.DB, uid int64, r *Routine, d, today time.Time, first int) ([]Session, error) {
 	var list []Session
 	for _, s := range r.Sessions {
 		if s.LogsSets() {
@@ -219,7 +233,7 @@ func dueSets(db *sql.DB, uid int64, r *Routine, d, today time.Time) ([]Session, 
 	if len(list) == 0 {
 		return nil, nil
 	}
-	ws := weekStart(d)
+	ws := weekStart(d, first)
 	logged, err := workoutsBetween(db, uid, ws.Format(dateFmt), ws.AddDate(0, 0, 6).Format(dateFmt))
 	if err != nil {
 		return nil, err
@@ -238,7 +252,7 @@ func dueSets(db *sql.DB, uid int64, r *Routine, d, today time.Time) ([]Session, 
 	plannedUpTo := func(s Session) int {
 		n := 0
 		for _, day := range s.Days {
-			if day <= int(d.Weekday()) {
+			if dayPos(day, first) <= dayPos(int(d.Weekday()), first) {
 				n++
 			}
 		}

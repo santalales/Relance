@@ -11,7 +11,7 @@
     <select name="per_week" class="mini">{{range $d.PerWeek}}<option value="{{.}}"{{if eq . $s.PerWeek}} selected{{end}}>{{.}}</option>{{end}}</select>
   </div>
   <div class="days-pick only-days" role="group" aria-label="Days">
-    {{range $i, $l := $d.DayLetters}}<label class="daybox"><input type="checkbox" name="days" value="{{$i}}"{{if hasDay $s.Days $i}} checked{{end}}><span>{{$l}}</span></label>{{end}}
+    {{range $d.DayLetters}}<label class="daybox"><input type="checkbox" name="days" value="{{.Day}}"{{if hasDay $s.Days .Day}} checked{{end}}><span>{{.Letter}}</span></label>{{end}}
   </div>
 </form>
 

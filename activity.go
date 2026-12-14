@@ -39,10 +39,10 @@ func (a *App) handleActivity(w http.ResponseWriter, r *http.Request) {
 		Link: "https://intervals.icu/activities/" + id}
 	add := func(label, value string) { data.Stats = append(data.Stats, statRow{label, value}) }
 	if moving.Valid && moving.Int64 > 0 {
-		add("Moving time", hm(int(moving.Int64)))
+		add("Moving time", hms(int(moving.Int64)))
 	}
 	if elapsed.Valid && elapsed.Int64 > moving.Int64+60 {
-		add("Elapsed time", hm(int(elapsed.Int64)))
+		add("Elapsed time", hms(int(elapsed.Int64)))
 	}
 	if dist.Valid && dist.Float64 > 0 {
 		add("Distance", fmt.Sprintf("%.1f km", dist.Float64/1000))

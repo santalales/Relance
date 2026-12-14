@@ -8,37 +8,46 @@
 
 {{if .NoRoutine}}<section class="card"><p>No routine yet.</p><a class="btn primary" href="/routine">Create your routine</a></section>{{end}}
 
+{{/* What is left comes first; on a wide screen it is the left column, what was done the right. */}}
 <div class="cols">
-<div class="col">
-{{if .Acts}}<section class="card">
-  {{range .Acts}}<a class="act{{if .Planned}} plan{{end}}"{{if .URL}} href="{{.URL}}"{{end}}><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></a>{{end}}
+<section class="col" aria-label="To do">
+  {{if and .HasTodo .HasDone}}<h3 class="sect">{{if .CanLog}}{{if .IsToday}}To do{{else}}Not done{{end}}{{else}}Planned{{end}}</h3>{{end}}
+  {{$todoActs := false}}{{range .Acts}}{{if .Planned}}{{$todoActs = true}}{{end}}{{end}}
+  {{if $todoActs}}<section class="card">{{range .Acts}}{{if .Planned}}{{template "act" .}}{{end}}{{end}}</section>{{end}}
+  {{range .Cards}}{{if not .Done}}{{template "setscard" .}}{{end}}{{end}}
+  {{range .Ticks}}{{if not .Done}}{{template "tickcard" .}}{{end}}{{end}}
+  {{if .CanLog}}<a class="btn primary" href="/extra?date={{.Date}}">Log a workout</a>{{end}}
+</section>
+{{if .HasDone}}<section class="col" aria-label="Done">
+  <h3 class="sect">Done</h3>
+  {{$doneActs := false}}{{range .Acts}}{{if not .Planned}}{{$doneActs = true}}{{end}}{{end}}
+  {{if $doneActs}}<section class="card">{{range .Acts}}{{if not .Planned}}{{template "act" .}}{{end}}{{end}}</section>{{end}}
+  {{range .Cards}}{{if .Done}}{{template "setscard" .}}{{end}}{{end}}
+  {{range .Ticks}}{{if .Done}}{{template "tickcard" .}}{{end}}{{end}}
 </section>{{end}}
+</div>
+{{end}}{{end}}
 
-{{range $i, $c := .Cards}}<section class="card fold{{if .Done}} done{{end}}">
+{{define "act"}}<a class="act{{if .Planned}} plan{{end}}"{{if .URL}} href="{{.URL}}"{{end}}><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></a>{{end}}
+
+{{define "setscard"}}<section class="card fold{{if .Done}} done{{end}}">
   <div class="row fhead">
-    <button type="button" class="ftoggle" aria-expanded="false" aria-controls="c{{$i}}"><span><h2>{{.Label}}</h2><span class="sub {{if .Done}}ok{{else if .Warn}}warn{{end}}">{{.Status}}</span></span><i class="chev" aria-hidden="true"></i></button>
+    <button type="button" class="ftoggle" aria-expanded="false" aria-controls="c{{.SessionID}}"><span><h2>{{.Label}}</h2><span class="sub {{if .Done}}ok{{else if .Warn}}warn{{end}}">{{.Status}}</span></span><i class="chev" aria-hidden="true"></i></button>
     {{if and .URL (not .Done)}}<a class="btn small primary" href="{{.URL}}">Log</a>{{end}}
   </div>
-  <div class="fbody" id="c{{$i}}">
+  <div class="fbody" id="c{{.SessionID}}">
     {{if .Lines}}<ul class="plain">{{range .Lines}}<li><span>{{.Name}}</span><span class="muted">{{.Sets}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No exercises.</p>{{end}}
     {{if .URL}}<a class="btn" href="{{.URL}}">{{if .Done}}Edit{{else}}Log, adding or removing exercises as needed{{end}}</a>{{end}}
   </div>
 </section>{{end}}
-</div>
 
-<div class="col">
-{{range $i, $t := .Ticks}}<section class="card fold tcard{{if .Done}} done{{end}}">
+{{define "tickcard"}}<section class="card fold tcard{{if .Done}} done{{end}}">
   <div class="row fhead">
-    <button type="button" class="ftoggle" aria-expanded="false" aria-controls="t{{$i}}"><span><h2>{{.Label}}</h2><span class="sub">{{if .Target}}{{.Count}}/{{.Target}} this week{{if .Planned}} · planned{{end}}{{else}}extra{{end}}{{if .Changed}} · changed{{end}}</span></span><i class="chev" aria-hidden="true"></i></button>
-    <button type="button" class="tickbtn{{if .Done}} on{{end}}"{{if .CanTick}} data-date="{{.Date}}" data-session="{{.SessionID}}" data-change="{{.ChangeURL}}"{{if .Changed}} data-reload{{end}}{{else}} disabled{{end}} aria-pressed="{{if .Done}}true{{else}}false{{end}}" aria-label="{{.Label}} done (hold to change)"></button>
+    <button type="button" class="ftoggle" aria-expanded="false" aria-controls="t{{.SessionID}}"><span><h2>{{.Label}}</h2><span class="sub">{{if .Target}}{{.Count}}/{{.Target}} this week{{if .Planned}} · planned{{end}}{{else}}extra{{end}}{{if .Changed}} · changed{{end}}</span></span><i class="chev" aria-hidden="true"></i></button>
+    <button type="button" class="tickbtn{{if .Done}} on{{end}}"{{if .CanTick}} data-date="{{.Date}}" data-session="{{.SessionID}}" data-change="{{.ChangeURL}}" data-reload{{else}} disabled{{end}} aria-pressed="{{if .Done}}true{{else}}false{{end}}" aria-label="{{.Label}} done (hold to change)"></button>
   </div>
-  <div class="fbody" id="t{{$i}}">
+  <div class="fbody" id="t{{.SessionID}}">
     {{if .Items}}<ul class="plain">{{range .Items}}<li><span>{{.Name}}</span><span class="muted">{{.Sets}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No exercises.</p>{{end}}
     {{if .CanTick}}<a class="btn" href="{{.ChangeURL}}">Change</a>{{end}}
   </div>
 </section>{{end}}
-
-{{if .CanLog}}<a class="btn" href="/extra?date={{.Date}}">Log a workout</a>{{end}}
-</div>
-</div>
-{{end}}{{end}}

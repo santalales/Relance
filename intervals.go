@@ -179,7 +179,7 @@ func (iv *Intervals) Sync(ctx context.Context, uid int64, from, to string) error
 
 // window is the range the background loop keeps fresh.
 func syncWindow(today time.Time) (time.Time, time.Time) {
-	return weekStart(today).AddDate(0, 0, -7), weekStart(today).AddDate(0, 0, 20)
+	return weekStart(today, 0).AddDate(0, 0, -7), weekStart(today, 0).AddDate(0, 0, 20)
 }
 
 // SyncRecent refreshes the user's window around today and records any error.

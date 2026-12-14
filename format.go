@@ -42,6 +42,10 @@ func setsText(sets []SetRec) string {
 	return strings.Join(parts, " · ")
 }
 
-func weekStart(d time.Time) time.Time {
-	return d.AddDate(0, 0, -int(d.Weekday()))
+// weekStart is the first day of d's week; first is 0 for Sunday, 1 for Monday.
+func weekStart(d time.Time, first int) time.Time {
+	return d.AddDate(0, 0, -dayPos(int(d.Weekday()), first))
 }
+
+// dayPos is a weekday's place in a week that starts on first (0..6).
+func dayPos(wd, first int) int { return (wd - first + 7) % 7 }

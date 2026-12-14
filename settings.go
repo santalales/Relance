@@ -7,6 +7,14 @@ import (
 	"time"
 )
 
+// firstDay is the day the user's weeks start on: 0 Sunday (default), 1 Monday.
+func (a *App) firstDay(u int64) int {
+	if getSetting(a.db, u, "week_start") == "1" {
+		return 1
+	}
+	return 0
+}
+
 // theme is the user's choice; "system" before sign-in.
 func (a *App) theme(u int64) string {
 	if u == 0 {
@@ -31,6 +39,7 @@ type settingsData struct {
 	UserName         string
 	IsOwner          bool
 	Theme            string
+	WeekStart        int
 	Chosen           []Exercise
 	Library          []searchEx
 	Categories       []struct{ Key, Label string }
@@ -44,7 +53,7 @@ type settingsData struct {
 
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	u := uid(r)
-	d := settingsData{UserName: currentUser(r).Name, IsOwner: u == ownerID, Theme: a.theme(u), Saved: r.FormValue("saved")}
+	d := settingsData{UserName: currentUser(r).Name, IsOwner: u == ownerID, Theme: a.theme(u), WeekStart: a.firstDay(u), Saved: r.FormValue("saved")}
 	chosen, err := progressList(a.db, u)
 	if err != nil {
 		a.fail(w, err)
@@ -85,6 +94,17 @@ func (a *App) settingsRoutes(mux *http.ServeMux) {
 			t = ""
 		}
 		if err := setSetting(a.db, uid(r), "theme", t); err != nil {
+			a.fail(w, err)
+			return
+		}
+		done204(w, r, "/settings")
+	})
+	mux.HandleFunc("POST /settings/week-start", func(w http.ResponseWriter, r *http.Request) {
+		v := ""
+		if r.FormValue("week_start") == "1" {
+			v = "1"
+		}
+		if err := setSetting(a.db, uid(r), "week_start", v); err != nil {
 			a.fail(w, err)
 			return
 		}

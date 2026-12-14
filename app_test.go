@@ -96,7 +96,7 @@ func sessionNamed(t *testing.T, app *App, name string) Session {
 func dueNames(t *testing.T, app *App, d time.Time) string {
 	t.Helper()
 	act, _ := activeRoutine(app.db, ownerID)
-	due, err := dueSets(app.db, ownerID, act, d, app.today())
+	due, err := dueSets(app.db, ownerID, act, d, app.today(), app.firstDay(ownerID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -511,14 +511,14 @@ func TestIntervalsSync(t *testing.T) {
 	if !strings.Contains(get(t, h, "/week"), "DROPS Z4 4x5&#39;") {
 		t.Errorf("week page missing the planned ride")
 	}
-	if body := get(t, h, "/week?start=2026-12-06"); !strings.Contains(body, "Ride 3:21 · load 221") || !strings.Contains(body, "Ride · 3:21") {
+	if body := get(t, h, "/week?start=2026-12-06"); !strings.Contains(body, "Ride 03:21:07 · load 221") || !strings.Contains(body, "Ride · 03:21:07") {
 		t.Errorf("last week's page missing the ride and its type:\n%s", body)
 	}
 	if body := get(t, h, "/?date=2026-12-12"); !strings.Contains(body, `href="/activity/i1"`) {
 		t.Errorf("day page doesn't link the ride")
 	}
 	body := get(t, h, "/activity/i1")
-	for _, want := range []string{"231 W", "0.79", "141 bpm", "1203 m", "2501 kJ", "98.8 km", "3:21"} {
+	for _, want := range []string{"231 W", "0.79", "141 bpm", "1203 m", "2501 kJ", "98.8 km", "03:21:07"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("activity page missing %q", want)
 		}
@@ -739,5 +739,67 @@ func TestListChanges(t *testing.T) {
 	}
 	if rec := call(t, h, "POST", "/list/"+pid+"?date=2026-12-20", url.Values{"ex": {crab}}); rec.Code != http.StatusBadRequest {
 		t.Errorf("future day: %d", rec.Code)
+	}
+}
+
+// Weeks can start on Monday: the week page and "missed this week" follow it.
+func TestWeekStartsMonday(t *testing.T) {
+	app := testApp(t, at(2026, 12, 16)) // Wednesday
+	h := as(t, app, ownerID)
+	call(t, h, "POST", "/settings/week-start", url.Values{"week_start": {"1"}})
+	if body := get(t, h, "/week"); !strings.Contains(body, "14–20 Dec") {
+		t.Errorf("week page doesn't start on Monday")
+	}
+	// Sunday's upper body was logged on the 13th, last week now; Tuesday's lower body is missed.
+	if got := dueNames(t, app, app.today()); got != "Lower body" {
+		t.Errorf("due: %q", got)
+	}
+	if body := get(t, h, "/settings"); !strings.Contains(body, `name="week_start" value="1" checked`) {
+		t.Errorf("settings doesn't show Monday")
+	}
+	if d := weekStart(at(2026, 12, 13), 1); d.Format(dateFmt) != "2026-12-07" {
+		t.Errorf("Monday week of Sunday 13 Dec: %s", d.Format(dateFmt))
+	}
+}
+
+// Unsaved routine changes can be discarded, and are dropped an hour after the last edit.
+func TestDraftExpires(t *testing.T) {
+	app := testApp(t, at(2026, 12, 14))
+	h := as(t, app, ownerID)
+	call(t, h, "POST", "/routine/draft", url.Values{})
+	if body := get(t, h, "/routine"); !strings.Contains(body, "Discard changes") {
+		t.Errorf("no discard on the routine page")
+	}
+	// An edit 50 minutes later keeps it alive for another hour.
+	app.now = func() time.Time { return at(2026, 12, 14).Add(50 * time.Minute) }
+	call(t, h, "POST", "/routine/edit/name", url.Values{"name": {"Winter"}})
+	app.now = func() time.Time { return at(2026, 12, 14).Add(100 * time.Minute) }
+	if dr, _ := draftRoutine(app.db, ownerID); dr == nil {
+		t.Fatal("draft gone too early")
+	}
+	get(t, h, "/routine")
+	if dr, _ := draftRoutine(app.db, ownerID); dr == nil {
+		t.Errorf("draft edited 50 minutes ago was dropped")
+	}
+	app.now = func() time.Time { return at(2026, 12, 14).Add(3 * time.Hour) }
+	if body := get(t, h, "/routine"); strings.Contains(body, "Discard changes") {
+		t.Errorf("stale draft still shown")
+	}
+	if dr, _ := draftRoutine(app.db, ownerID); dr != nil {
+		t.Errorf("stale draft kept")
+	}
+	if act, _ := activeRoutine(app.db, ownerID); act == nil || act.Name != "Upper / Lower" {
+		t.Errorf("active routine touched")
+	}
+}
+
+// The day lists what is left first, then what was done.
+func TestDayTodoFirst(t *testing.T) {
+	app := testApp(t, at(2026, 12, 13))
+	h := as(t, app, ownerID)
+	body := get(t, h, "/")
+	todo, done, physio, upper := strings.Index(body, ">To do<"), strings.Index(body, ">Done</h3>"), strings.Index(body, "<h2>Physio</h2>"), strings.Index(body, "<h2>Upper body</h2>")
+	if todo < 0 || done < 0 || !(todo < physio && physio < done && done < upper) {
+		t.Errorf("order: to do %d, physio %d, done %d, upper %d", todo, physio, done, upper)
 	}
 }

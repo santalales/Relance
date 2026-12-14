@@ -15,8 +15,9 @@ type actView struct {
 	Planned           bool
 }
 
-func hm(sec int) string {
-	return fmt.Sprintf("%d:%02d", sec/3600, (sec%3600)/60)
+// hms formats a duration as hh:mm:ss.
+func hms(sec int) string {
+	return fmt.Sprintf("%02d:%02d:%02d", sec/3600, (sec%3600)/60, sec%60)
 }
 
 // shownActs drops a planned workout once anything was done that day (the
@@ -44,7 +45,7 @@ func actViews(list []Activity) []actView {
 	for _, a := range shownActs(list) {
 		parts := []string{humanType(a.Type)}
 		if a.MovingS > 0 {
-			parts = append(parts, hm(a.MovingS))
+			parts = append(parts, hms(a.MovingS))
 		}
 		if a.Distance > 0 {
 			parts = append(parts, fmt.Sprintf("%.0f km", a.Distance/1000))
@@ -100,10 +101,11 @@ type weekData struct {
 func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 	u := uid(r)
 	today := a.today()
-	start := weekStart(today)
+	first := a.firstDay(u)
+	start := weekStart(today, first)
 	if s := r.FormValue("start"); s != "" {
 		if d, err := time.ParseInLocation(dateFmt, s, a.loc); err == nil {
-			start = weekStart(d)
+			start = weekStart(d, first)
 		}
 	}
 	end := start.AddDate(0, 0, 6)
@@ -122,7 +124,7 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 	data := weekData{
 		PrevURL:   "/week?start=" + start.AddDate(0, 0, -7).Format(dateFmt),
 		NextURL:   "/week?start=" + start.AddDate(0, 0, 7).Format(dateFmt),
-		IsCurrent: start.Equal(weekStart(today)),
+		IsCurrent: start.Equal(weekStart(today, first)),
 	}
 	if start.Month() != end.Month() {
 		data.Title = start.Format("2 Jan") + " – " + end.Format("2 Jan")
@@ -187,7 +189,7 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 	}
 	var parts []string
 	for _, t := range types {
-		parts = append(parts, t+" "+hm(typeSec[t]))
+		parts = append(parts, t+" "+hms(typeSec[t]))
 	}
 	if load > 0 {
 		parts = append(parts, fmt.Sprintf("load %d", load))

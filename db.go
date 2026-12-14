@@ -236,6 +236,11 @@ CREATE TABLE workout_items (
 );
 CREATE INDEX workout_items_by_workout ON workout_items(workout_id);
 `,
+	// 5: when a draft routine was last edited, so an abandoned one is dropped.
+	`
+ALTER TABLE routines ADD COLUMN edited_at TEXT;   -- RFC 3339, UTC; drafts only
+UPDATE routines SET edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE status = 'draft';
+`,
 }
 
 // ownerID is the account that owns the data from before accounts existed

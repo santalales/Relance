@@ -103,6 +103,24 @@ func restoreRoutine(db *sql.DB, uid, id int64) error {
 	return tx.Commit()
 }
 
+// draftLife is how long unsaved routine changes are kept after the last edit.
+const draftLife = time.Hour
+
+const utcStamp = "2006-01-02T15:04:05Z"
+
+// touchDraft records an edit to the user's draft.
+func (a *App) touchDraft(u int64) {
+	_, _ = a.db.Exec(`UPDATE routines SET edited_at=? WHERE user_id=? AND status='draft'`, a.now().UTC().Format(utcStamp), u)
+}
+
+// expireDraft drops a draft nobody has edited for draftLife: changes that
+// were never saved don't hang around.
+func (a *App) expireDraft(u int64) error {
+	cutoff := a.now().Add(-draftLife).UTC().Format(utcStamp)
+	_, err := a.db.Exec(`DELETE FROM routines WHERE user_id=? AND status='draft' AND (edited_at IS NULL OR edited_at < ?)`, u, cutoff)
+	return err
+}
+
 // activateDraft makes the draft the active routine from start (YYYY-MM-DD).
 // The old routine is archived and keeps its sessions, so every workout
 // logged under it stays as it was. An old routine nothing was logged under
@@ -194,6 +212,21 @@ func move(db *sql.DB, table, parentCol string, id int64, up bool) error {
 // --- handlers ---
 
 var dayLetters = []string{"S", "M", "T", "W", "T", "F", "S"}
+
+type dayLetter struct {
+	Day    int
+	Letter string
+}
+
+// weekLetters lists the days in the order of the user's week.
+func weekLetters(first int) []dayLetter {
+	out := make([]dayLetter, 7)
+	for i := range out {
+		d := (first + i) % 7
+		out[i] = dayLetter{d, dayLetters[d]}
+	}
+	return out
+}
 var dayNames = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 
 func daysText(days []int) string {
@@ -259,6 +292,10 @@ type pastView struct {
 
 func (a *App) handleRoutine(w http.ResponseWriter, r *http.Request) {
 	u := uid(r)
+	if err := a.expireDraft(u); err != nil {
+		a.fail(w, err)
+		return
+	}
 	act, err := activeRoutine(a.db, u)
 	if err != nil {
 		a.fail(w, err)
@@ -314,6 +351,10 @@ type editData struct {
 
 // handleRoutineEdit is the editor's first step: times a week per type.
 func (a *App) handleRoutineEdit(w http.ResponseWriter, r *http.Request) {
+	if err := a.expireDraft(uid(r)); err != nil {
+		a.fail(w, err)
+		return
+	}
 	dr, err := draftRoutine(a.db, uid(r))
 	if err != nil {
 		a.fail(w, err)
@@ -356,6 +397,10 @@ func (a *App) handleRoutineKind(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if err := a.expireDraft(uid(r)); err != nil {
+		a.fail(w, err)
+		return
+	}
 	dr, err := draftRoutine(a.db, uid(r))
 	if err != nil {
 		a.fail(w, err)
@@ -383,7 +428,7 @@ type sessionEditData struct {
 	Library    []Exercise
 	PerWeek    []int
 	SetsOpts   []int
-	DayLetters []string
+	DayLetters []dayLetter
 }
 
 // handleRoutineSession is step three: one workout's exercises and schedule.
@@ -398,7 +443,7 @@ func (a *App) handleRoutineSession(w http.ResponseWriter, r *http.Request, id in
 	}
 	a.render(w, r, "routine_session", page{Title: s.Name, Tab: "routine", Data: sessionEditData{
 		Session: s, KindLabel: kindLabel(s.Kind), Library: lib, PerWeek: []int{1, 2, 3, 4, 5, 6, 7},
-		SetsOpts: []int{1, 2, 3, 4, 5, 6}, DayLetters: dayLetters,
+		SetsOpts: []int{1, 2, 3, 4, 5, 6}, DayLetters: weekLetters(a.firstDay(uid(r))),
 	}})
 	return nil
 }
