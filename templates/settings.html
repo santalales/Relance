@@ -15,6 +15,15 @@
   </form>
 </section>
 
+<section class="card" id="colors">
+  <h2>Progress chart colours</h2>
+  {{range .LineColors}}{{$l := .}}<form method="post" action="/settings/line-color" class="swatches" role="radiogroup" aria-label="{{.Name}} colour" data-autosubmit>
+    <input type="hidden" name="line" value="{{.Key}}"><span class="small">{{.Name}}</span>
+    {{range .Colors}}<label class="swatch c-{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $l.Current}} checked{{end}} aria-label="{{.}}"><span></span></label>{{end}}
+    <noscript><button class="btn small" type="submit">Save</button></noscript>
+  </form>{{end}}
+</section>
+
 <section class="card" id="progress">
   <h2>Progress exercises</h2>
   <p class="sub">Tap one to remove it. Search or browse to add.</p>

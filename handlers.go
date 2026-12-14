@@ -17,7 +17,7 @@ import (
 
 // assetVersion busts browser caches when static files change
 // (keep static/sw.js in step).
-const assetVersion = "9"
+const assetVersion = "10"
 
 type page struct {
 	Title string
@@ -92,7 +92,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /list/{id}", a.handleListSave)
 	mux.HandleFunc("GET /week", a.handleWeek)
 	mux.HandleFunc("GET /activity/{id}", a.handleActivity)
-	mux.HandleFunc("GET /progress", a.handleProgress)
+	a.progressRoutes(mux)
 	mux.HandleFunc("GET /backup.db", a.handleBackup)
 	a.routineEditRoutes(mux)
 	a.extraRoutes(mux)

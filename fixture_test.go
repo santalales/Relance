@@ -109,6 +109,19 @@ func TestDemoDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A few more front squat sessions in November, under an older routine, for the charts.
+	var sid, fs int64
+	_ = db.QueryRow(`SELECT s.id FROM sessions s WHERE s.name='Lower body'`).Scan(&sid)
+	_ = db.QueryRow(`SELECT id FROM exercises WHERE name='Front Squat'`).Scan(&fs)
+	for i, w := range []struct {
+		kg   float64
+		reps int
+	}{{60, 6}, {62.5, 6}, {65, 5}, {65, 6}, {67.5, 5}} {
+		d := fmt.Sprintf("2026-11-%02d", 3+i*6)
+		if err := saveWorkout(db, ownerID, d, sid, 7, map[int64][]SetRec{fs: {{1, w.kg, w.reps}, {2, w.kg, w.reps}, {3, w.kg, w.reps - 1}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := db.Exec(`INSERT INTO events (user_id, id, date, type, name, moving_s, load) VALUES (1,'e1','2026-12-16','Ride','DROPS Z4 4x5',4500,70)`); err != nil {
 		t.Fatal(err)
 	}

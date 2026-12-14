@@ -35,10 +35,16 @@ type searchEx struct {
 	Chosen   bool
 }
 
+type lineColors struct {
+	Key, Name, Current string
+	Colors             []string
+}
+
 type settingsData struct {
 	UserName         string
 	IsOwner          bool
 	Theme            string
+	LineColors       []lineColors
 	WeekStart        int
 	Chosen           []Exercise
 	Library          []searchEx
@@ -54,6 +60,9 @@ type settingsData struct {
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	u := uid(r)
 	d := settingsData{UserName: currentUser(r).Name, IsOwner: u == ownerID, Theme: a.theme(u), WeekStart: a.firstDay(u), Saved: r.FormValue("saved")}
+	for _, l := range progressLines {
+		d.LineColors = append(d.LineColors, lineColors{Key: l.Key, Name: l.Name, Current: a.lineColor(u, l.Key), Colors: chartColors})
+	}
 	chosen, err := progressList(a.db, u)
 	if err != nil {
 		a.fail(w, err)

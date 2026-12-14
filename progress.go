@@ -5,11 +5,12 @@ import (
 	"html/template"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 )
 
-// --- Progress: estimated 1RM and volume for one exercise ---
+// --- Progress: estimated 1RM and volume for one exercise, on one chart ---
 
 // e1RM estimates a one-rep max from a set with the Epley equation,
 // load × (1 + reps/30). Prediction equations are only valid up to about
@@ -47,15 +48,44 @@ type progressRow struct {
 	Date, Sets string
 }
 
+// lineChip is a toggle above the chart for one line.
+type lineChip struct {
+	Key, Name, Color string
+	Dashed, On       bool
+}
+
 type progressData struct {
-	Options      []progressOpt
-	Name         string
-	Strength     template.HTML // estimated 1RM
-	StrengthNote string
-	Volume       template.HTML
-	VolumeNote   string
-	Logged       bool
-	Sessions     []progressRow
+	Options  []progressOpt
+	Name     string
+	ExID     int64
+	Chart    template.HTML
+	Lines    []lineChip
+	Notes    []string
+	Logged   bool
+	NoneOn   bool
+	Sessions []progressRow
+}
+
+// The two lines of the Progress chart.
+var progressLines = []struct{ Key, Name, Color string }{
+	{"e1rm", "Estimated 1RM", "blue"},
+	{"volume", "Volume", "orange"},
+}
+
+// lineOn reports whether the user shows a line (both are on by default).
+func (a *App) lineOn(u int64, key string) bool { return getSetting(a.db, u, "line_off_"+key) == "" }
+
+// lineColor is the user's colour for a line.
+func (a *App) lineColor(u int64, key string) string {
+	if c := getSetting(a.db, u, "line_color_"+key); validColor(c) {
+		return c
+	}
+	for _, l := range progressLines {
+		if l.Key == key {
+			return l.Color
+		}
+	}
+	return chartColors[0]
 }
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
@@ -80,7 +110,7 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	data.Name = sel.Name
+	data.Name, data.ExID = sel.Name, sel.ID
 	for _, e := range list {
 		data.Options = append(data.Options, progressOpt{ID: e.ID, Name: e.Name, Selected: e.ID == sel.ID})
 	}
@@ -117,18 +147,99 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 			volume = append(volume, point{Date: d, Y: float64(reps), Label: strconv.Itoa(reps), Title: sets})
 		}
 	}
-	if weighted {
-		data.Strength = lineChart(strength, "kg", "Estimated 1RM")
-		data.StrengthNote = "Best set of each session, Epley: kg × (1 + reps/30). Sets over 10 reps are left out."
-		data.Volume = lineChart(volume, "kg", "Volume load")
-		data.VolumeNote = "Sets × reps × kg, summed per session."
-	} else if len(volume) > 0 {
-		data.Volume = lineChart(volume, "reps", "Total reps")
-		data.VolumeNote = "Bodyweight: total reps per session."
+	pts := map[string][]point{"e1rm": strength, "volume": volume}
+	unitOf := map[string]string{"e1rm": "kg", "volume": "kg"}
+	if !weighted { // bodyweight: no 1RM, volume is reps
+		delete(pts, "e1rm")
+		unitOf["volume"] = "reps"
+	}
+	var lines []series
+	for i, l := range progressLines {
+		if _, ok := pts[l.Key]; !ok {
+			continue
+		}
+		name := l.Name
+		if l.Key == "volume" && !weighted {
+			name = "Total reps"
+		}
+		chip := lineChip{Key: l.Key, Name: name, Color: a.lineColor(u, l.Key), Dashed: i == 1, On: a.lineOn(u, l.Key)}
+		data.Lines = append(data.Lines, chip)
+		if !chip.On {
+			continue
+		}
+		withUnit := make([]point, len(pts[l.Key]))
+		for j, p := range pts[l.Key] {
+			p.Label += " " + unitOf[l.Key]
+			withUnit[j] = p
+		}
+		lines = append(lines, series{Key: l.Key, Name: name, Color: chip.Color, Dashed: chip.Dashed, Unit: unitOf[l.Key], Points: withUnit})
+		switch {
+		case l.Key == "e1rm":
+			data.Notes = append(data.Notes, "1RM: Epley, best set of 1–10 reps")
+		case weighted:
+			data.Notes = append(data.Notes, "Volume: sets × reps × kg")
+		default:
+			data.Notes = append(data.Notes, "Total reps per session")
+		}
+	}
+	data.Chart = progressChart(lines)
+	data.NoneOn = len(lines) == 0
+	if len(lines) > 1 {
+		data.Notes = append([]string{"Change since the first session"}, data.Notes...)
 	}
 	for i := len(h) - 1; i >= 0 && len(data.Sessions) < 8; i-- {
 		d, _ := time.ParseInLocation(dateFmt, h[i].Date, a.loc)
 		data.Sessions = append(data.Sessions, progressRow{Date: d.Format("Mon 2 Jan"), Sets: setsText(h[i].Sets)})
 	}
 	a.render(w, r, "progress", page{Title: "Progress", Tab: "progress", Data: data})
+}
+
+func (a *App) progressRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /progress", a.handleProgress)
+	// A chip above the chart shows or hides a line.
+	mux.HandleFunc("POST /progress/line", func(w http.ResponseWriter, r *http.Request) {
+		key := r.FormValue("line")
+		for _, l := range progressLines {
+			if l.Key == key {
+				v := ""
+				if a.lineOn(uid(r), key) {
+					v = "1"
+				}
+				if err := setSetting(a.db, uid(r), "line_off_"+key, v); err != nil {
+					a.fail(w, err)
+					return
+				}
+			}
+		}
+		http.Redirect(w, r, "/progress?ex="+url.QueryEscape(r.FormValue("ex")), http.StatusSeeOther)
+	})
+	// A line's colour, from Settings. The other line never gets the same one.
+	mux.HandleFunc("POST /settings/line-color", func(w http.ResponseWriter, r *http.Request) {
+		u := uid(r)
+		key, c := r.FormValue("line"), r.FormValue("color")
+		var other string
+		ok := false
+		for _, l := range progressLines {
+			if l.Key == key {
+				ok = true
+			} else {
+				other = l.Key
+			}
+		}
+		if !ok || !validColor(c) {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if a.lineColor(u, other) == c {
+			if err := setSetting(a.db, u, "line_color_"+other, a.lineColor(u, key)); err != nil {
+				a.fail(w, err)
+				return
+			}
+		}
+		if err := setSetting(a.db, u, "line_color_"+key, c); err != nil {
+			a.fail(w, err)
+			return
+		}
+		http.Redirect(w, r, "/settings#progress", http.StatusSeeOther)
+	})
 }

@@ -811,3 +811,37 @@ func TestDayTodoFirst(t *testing.T) {
 		t.Errorf("order: to do %d, physio %d, done %d, upper %d", todo, physio, done, upper)
 	}
 }
+
+// One chart: both lines indexed on one axis; each can be hidden; colours are the user's.
+func TestProgressChart(t *testing.T) {
+	app := testApp(t, at(2026, 12, 13))
+	h := as(t, app, ownerID)
+	var fs int64
+	_ = app.db.QueryRow(`SELECT id FROM exercises WHERE kind='gym' AND name='Front Squat'`).Scan(&fs)
+	ex := strconv.FormatInt(fs, 10)
+	call(t, h, "POST", "/settings/progress", url.Values{"add": {ex}})
+	body := get(t, h, "/progress?ex="+ex)
+	if !strings.Contains(body, "% vs first") || !strings.Contains(body, "c-blue") || !strings.Contains(body, "c-orange dashed") {
+		t.Errorf("two lines on one indexed axis:\n%s", body)
+	}
+	// Hide volume: the 1RM line alone, in kg.
+	if rec := call(t, h, "POST", "/progress/line", url.Values{"line": {"volume"}, "ex": {ex}}); rec.Header().Get("Location") != "/progress?ex="+ex {
+		t.Errorf("toggle: %s", rec.Header().Get("Location"))
+	}
+	body = get(t, h, "/progress?ex="+ex)
+	if strings.Contains(body, "% vs first") || !strings.Contains(body, `aria-pressed="false"`) || !strings.Contains(body, " kg</text>") {
+		t.Errorf("volume hidden:\n%s", body)
+	}
+	call(t, h, "POST", "/progress/line", url.Values{"line": {"e1rm"}, "ex": {ex}})
+	if body := get(t, h, "/progress?ex="+ex); !strings.Contains(body, "Tap a line above") {
+		t.Errorf("both hidden")
+	}
+	// Picking the other line's colour swaps the two.
+	call(t, h, "POST", "/settings/line-color", url.Values{"line": {"e1rm"}, "color": {"orange"}})
+	if a, b := app.lineColor(ownerID, "e1rm"), app.lineColor(ownerID, "volume"); a != "orange" || b != "blue" {
+		t.Errorf("colours: %s %s", a, b)
+	}
+	if rec := call(t, h, "POST", "/settings/line-color", url.Values{"line": {"e1rm"}, "color": {"red; x"}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("bad colour: %d", rec.Code)
+	}
+}
