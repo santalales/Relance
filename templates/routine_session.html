@@ -15,6 +15,12 @@
   </div>
 </form>
 
+<form method="post" action="/routine/edit/session/{{.ID}}/mode" class="seg two" role="radiogroup" aria-label="How it is logged" data-autosubmit>
+  <label><input type="radio" name="mode" value="tick"{{if not .LogsSets}} checked{{end}}><span>Tap when done</span></label>
+  <label><input type="radio" name="mode" value="sets"{{if .LogsSets}} checked{{end}}><span>Sets &amp; reps</span></label>
+  <noscript><button class="btn" type="submit">Save</button></noscript>
+</form>
+
 <section class="card">
   {{if .Exercises}}<ul class="items">
     {{range .Exercises}}<li>
@@ -26,10 +32,9 @@
             <button type="submit" formaction="/routine/edit/item/{{.ID}}/delete" class="del" aria-label="Remove {{.Exercise.Name}}">✕</button>
           </span>
         </div>
-        {{if $s.IsGym}}<div class="itemrow">
+        {{if $s.LogsSets}}<div class="itemrow">
           <label>Sets <select name="sets" class="mini">{{$sets := .Sets}}{{range $d.SetsOpts}}<option value="{{.}}"{{if eq . $sets}} selected{{end}}>{{.}}</option>{{end}}</select></label>
           <label>Reps <input name="reps" value="{{.Reps}}" inputmode="numeric" class="mini num"></label>
-          <label>Max kg <input name="max_kg" value="{{if .MaxKg}}{{kg .MaxKg}}{{end}}" inputmode="decimal" placeholder="—" class="mini num"></label>
         </div>{{else}}<div class="itemrow">
           <input name="dose" value="{{.Dose}}" placeholder="e.g. 3 × 12 or 90 s each side" class="mini wide" aria-label="{{.Exercise.Name}}: amount" autocomplete="off">
         </div>{{end}}

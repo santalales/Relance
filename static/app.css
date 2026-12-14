@@ -177,7 +177,8 @@ h3 { font-size: 16px; margin: 0; font-weight: 600; }
 .tools { margin-left: auto; display: inline-flex; gap: 4px; }
 .tools button, .del { font: inherit; font-size: 15px; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 .del { color: var(--bad); }
-.addrow { display: flex; gap: 8px; }
+.addrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.addrow .seg { flex-basis: 100%; }
 .addrow input { flex: 1; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
 .addrow .btn { width: auto; padding: 12px 18px; }
 .rec + .rec { border-top: 1px solid var(--line); padding-top: 10px; }

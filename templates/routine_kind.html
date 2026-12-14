@@ -22,5 +22,9 @@
   <input type="hidden" name="kind" value="{{.Key}}">
   <input name="name" placeholder="New {{.Single}}, e.g. {{if eq .Key "gym"}}Full body{{else}}Morning{{end}}" aria-label="New {{.Single}} name" autocomplete="off">
   <button class="btn" type="submit">Add</button>
+  <div class="seg two" role="radiogroup" aria-label="How it is logged">
+    <label><input type="radio" name="mode" value="tick"{{if ne .Key "gym"}} checked{{end}}><span>Tap when done</span></label>
+    <label><input type="radio" name="mode" value="sets"{{if eq .Key "gym"}} checked{{end}}><span>Sets &amp; reps</span></label>
+  </div>
 </form>
 {{end}}{{end}}

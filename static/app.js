@@ -50,9 +50,11 @@
     if (b && !window.confirm(b.dataset.confirm)) ev.preventDefault();
   });
 
-  // Exercise picker submits on change.
+  // Pickers submit on change.
   document.querySelectorAll("select[data-autosubmit]").forEach((s) =>
     s.addEventListener("change", () => s.form.submit()));
+  document.querySelectorAll("form[data-autosubmit]").forEach((f) =>
+    f.addEventListener("change", () => f.submit()));
 
   // Forms marked data-autosave save on every change, without reloading.
   const save = async (form) => {

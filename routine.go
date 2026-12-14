@@ -82,6 +82,27 @@ func ensureDraft(db *sql.DB, uid int64) error {
 	return tx.Commit()
 }
 
+// restoreRoutine replaces the user's draft with a copy of one of their
+// previous routines. The old routine itself stays archived with its history.
+func restoreRoutine(db *sql.DB, uid, id int64) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var one int
+	if err := tx.QueryRow(`SELECT 1 FROM routines WHERE id=? AND user_id=? AND status='archived'`, id, uid).Scan(&one); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM routines WHERE user_id=? AND status='draft'`, uid); err != nil {
+		return err
+	}
+	if _, err := copyRoutine(tx, id, "draft"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // activateDraft makes the draft the active routine from start (YYYY-MM-DD).
 // The old routine is archived and keeps its sessions, so every workout
 // logged under it stays as it was. An old routine nothing was logged under
@@ -232,6 +253,7 @@ type routineView struct {
 }
 
 type pastView struct {
+	ID         int64
 	Name, Span string
 }
 
@@ -263,7 +285,7 @@ func (a *App) handleRoutine(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, p := range past {
-		v.Past = append(v.Past, pastView{Name: p.Name, Span: a.fmtDate(p.Start) + " – " + a.fmtDate(p.End)})
+		v.Past = append(v.Past, pastView{ID: p.ID, Name: p.Name, Span: a.fmtDate(p.Start) + " – " + a.fmtDate(p.End)})
 	}
 	a.render(w, r, "routine", page{Title: "Routine", Tab: "routine", Data: v})
 }
@@ -529,6 +551,16 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		done(w, r, sessionPage(id))
 		return nil
 	}))
+	// How the workout is logged: ticked done, or sets and reps.
+	mux.HandleFunc("POST /routine/edit/session/{id}/mode", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
+		if mode := r.FormValue("mode"); validMode(mode) {
+			if _, err := a.db.Exec(`UPDATE sessions SET mode=? WHERE id=?`, mode, id); err != nil {
+				return err
+			}
+		}
+		done(w, r, sessionPage(id))
+		return nil
+	}))
 	// The +/- on the type page: times a week for one workout.
 	mux.HandleFunc("POST /routine/edit/session/{id}/count", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
 		n := formInt(r, "per_week", 1, 7, 1)
@@ -629,8 +661,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		} else {
 			sets := formInt(r, "sets", 1, 10, 3)
 			reps := formInt(r, "reps", 1, 100, 8)
-			maxKg, _ := strconv.ParseFloat(strings.Replace(strings.TrimSpace(r.FormValue("max_kg")), ",", ".", 1), 64)
-			if _, err := a.db.Exec(`UPDATE session_exercises SET sets=?, reps=?, max_kg=? WHERE id=?`, sets, reps, nullFloat(maxKg), id); err != nil {
+			if _, err := a.db.Exec(`UPDATE session_exercises SET sets=?, reps=? WHERE id=?`, sets, reps, id); err != nil {
 				return err
 			}
 		}
@@ -658,6 +689,22 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 			return
 		}
 		http.Redirect(w, r, "/routine", http.StatusSeeOther)
+	})
+	// Use a previous routine again: it becomes the draft, to check and save.
+	mux.HandleFunc("POST /routine/restore/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(r)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if err := restoreRoutine(a.db, uid(r), id); errors.Is(err, sql.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		} else if err != nil {
+			a.fail(w, err)
+			return
+		}
+		http.Redirect(w, r, "/routine/edit", http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /routine/edit/discard", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := a.db.Exec(`DELETE FROM routines WHERE user_id=? AND status='draft'`, uid(r)); err != nil {

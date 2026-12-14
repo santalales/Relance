@@ -5,16 +5,17 @@
 <section class="card flush">
   {{range $.Data.Groups}}{{if or .Sessions (index $r.Targets .Key)}}<div class="kblock">
     <div class="row"><b>{{.Label}}</b><span class="muted small">{{index $r.Targets .Key}}× a week</span></div>
-    {{range .Sessions}}<details class="sess">
-      <summary><span>{{.Name}}</span><span class="muted small">{{schedule .}}</span></summary>
-      {{if .Exercises}}<ul class="plain">{{range .Exercises}}<li><span>{{.Exercise.Name}}</span><span class="muted">{{if eq .Exercise.Kind "gym"}}{{.Sets}} × {{.Reps}}{{if .MaxKg}} · max {{kg .MaxKg}} kg{{end}}{{else}}{{.Dose}}{{end}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No exercises listed.</p>{{end}}
+    {{range .Sessions}}{{$sets := .LogsSets}}<details class="sess">
+      <summary><span>{{.Name}}</span><span class="muted small">{{schedule .}}{{if not $sets}} · tick{{end}}</span></summary>
+      {{if .Exercises}}<ul class="plain">{{range .Exercises}}<li><span>{{.Exercise.Name}}</span><span class="muted">{{if $sets}}{{.Sets}} × {{.Reps}}{{else}}{{.Dose}}{{end}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No exercises listed.</p>{{end}}
     </details>{{end}}
   </div>{{end}}{{end}}
 </section>
 {{else}}<section class="card"><p class="muted">No routine yet.</p></section>{{end}}
 {{if not .Draft}}<form method="post" action="/routine/draft"><button class="btn primary" type="submit">{{if .Routine}}Edit routine{{else}}Create routine{{end}}</button></form>{{end}}
 {{if .Past}}<section class="card"><h3>Previous routines</h3>
-  <ul class="plain">{{range .Past}}<li><span>{{.Name}}</span><span class="muted small">{{.Span}}</span></li>{{end}}</ul>
-  <p class="sub">Everything logged under them stays in Week and Progress.</p>
+  <ul class="plain">{{range .Past}}<li><span>{{.Name}} <span class="muted small">{{.Span}}</span></span>
+    <form method="post" action="/routine/restore/{{.ID}}"><button class="linkbtn" type="submit"{{if $.Data.Draft}} data-confirm="This replaces the changes you haven't saved. Continue?"{{end}}>Use again</button></form></li>{{end}}</ul>
+  <p class="sub">Everything logged under them stays in the calendar and Progress. "Use again" opens a copy to check, then save.</p>
 </section>{{end}}
 {{end}}{{end}}

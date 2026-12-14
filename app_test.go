@@ -289,8 +289,31 @@ func TestRoutineVersioning(t *testing.T) {
 	if body := get(t, h, "/log/"+strconv.FormatInt(legs.ID, 10)+"?date=2026-12-22"); !strings.Contains(body, `value="70"`) {
 		t.Errorf("history lost across routines")
 	}
-	if body := get(t, h, "/routine"); !strings.Contains(body, "Previous routines") {
+	if body := get(t, h, "/routine"); !strings.Contains(body, "Previous routines") || !strings.Contains(body, "Use again") {
 		t.Errorf("routine page missing history")
+	}
+	// Going back to the old routine: a copy becomes the draft, then the active one.
+	if rec := call(t, h, "POST", "/routine/restore/"+strconv.FormatInt(past[0].ID, 10), url.Values{}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("restore: %d", rec.Code)
+	}
+	app.now = func() time.Time { return at(2026, 12, 27) }
+	call(t, h, "POST", "/routine/edit/activate", url.Values{})
+	sessionNamed(t, app, "Lower body")
+	// (The routine in between had nothing logged, so it was simply replaced.)
+	if past, _ := pastRoutines(app.db, ownerID); len(past) != 1 || past[0].Start != "2026-12-01" {
+		t.Errorf("the old routine and its history should be kept: %+v", past)
+	}
+	// A workout can be switched to tap-when-done.
+	call(t, h, "POST", "/routine/draft", url.Values{})
+	dr, _ = draftRoutine(app.db, ownerID)
+	call(t, h, "POST", "/routine/edit/session/"+strconv.FormatInt(dr.Sessions[0].ID, 10)+"/mode", url.Values{"mode": {"tick"}})
+	if dr, _ = draftRoutine(app.db, ownerID); dr.Sessions[0].Mode != "tick" {
+		t.Errorf("mode not saved")
+	}
+	// A restore of someone else's routine is refused.
+	anaID, _ := createUser(app.db, "ana", "password2")
+	if rec := call(t, as(t, app, anaID), "POST", "/routine/restore/"+strconv.FormatInt(past[0].ID, 10), url.Values{}); rec.Code != http.StatusNotFound {
+		t.Errorf("ana restored roy's routine: %d", rec.Code)
 	}
 }
 
