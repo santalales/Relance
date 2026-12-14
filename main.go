@@ -1,7 +1,7 @@
 // Command training is a small, fast personal training tracker:
-// gym sessions with progression targets, daily recovery ticks
-// (mobility/physio, stretching, foam roller) and a week view that includes
-// rides from intervals.icu. One binary, one SQLite file.
+// gym sessions logged set by set, daily ticks (mobility/physio,
+// stretching, foam roller), a calendar that includes rides and runs from
+// intervals.icu, and progress charts. One binary, one SQLite file.
 package main
 
 import (
@@ -24,9 +24,6 @@ var templateFS embed.FS
 
 //go:embed static
 var staticFS embed.FS
-
-//go:embed seed/strength-log.csv
-var seedCSV []byte
 
 // Config comes from environment variables (see .env.example).
 type Config struct {

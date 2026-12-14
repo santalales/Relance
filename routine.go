@@ -21,7 +21,7 @@ func copyRoutine(tx *sql.Tx, srcID int64, status string) (int64, error) {
 		return 0, err
 	}
 	newID, _ := res.LastInsertId()
-	rows, err := tx.Query(`SELECT id FROM sessions WHERE routine_id=? ORDER BY position`, srcID)
+	rows, err := tx.Query(`SELECT id FROM sessions WHERE routine_id=? AND extra=0 ORDER BY position`, srcID)
 	if err != nil {
 		return 0, err
 	}
@@ -36,8 +36,8 @@ func copyRoutine(tx *sql.Tx, srcID int64, status string) (int64, error) {
 	}
 	rows.Close()
 	for _, sid := range old {
-		res, err := tx.Exec(`INSERT INTO sessions (routine_id, kind, name, position, schedule, per_week, days)
-			SELECT ?, kind, name, position, schedule, per_week, days FROM sessions WHERE id=?`, newID, sid)
+		res, err := tx.Exec(`INSERT INTO sessions (routine_id, kind, name, position, schedule, per_week, days, mode)
+			SELECT ?, kind, name, position, schedule, per_week, days, mode FROM sessions WHERE id=?`, newID, sid)
 		if err != nil {
 			return 0, err
 		}
@@ -496,8 +496,12 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		if name == "" {
 			name = kindLabel(kind)
 		}
-		res, err := a.db.Exec(`INSERT INTO sessions (routine_id, kind, name, position, schedule, per_week)
-			VALUES (?, ?, ?, (SELECT coalesce(max(position),0)+1 FROM sessions WHERE routine_id=?), 'week', 1)`, did, kind, name, did)
+		mode := r.FormValue("mode")
+		if !validMode(mode) {
+			mode = defaultMode(kind)
+		}
+		res, err := a.db.Exec(`INSERT INTO sessions (routine_id, kind, name, position, schedule, per_week, mode)
+			VALUES (?, ?, ?, (SELECT coalesce(max(position),0)+1 FROM sessions WHERE routine_id=?), 'week', 1, ?)`, did, kind, name, did, mode)
 		if err != nil {
 			a.fail(w, err)
 			return

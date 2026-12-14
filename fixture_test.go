@@ -1,0 +1,76 @@
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"os"
+	"testing"
+)
+
+type fixtureItem struct {
+	name  string
+	reps  int
+	maxKg float64
+	dose  string
+}
+
+// A routine and history to test with (the app itself starts with none).
+var fixtureSessions = []struct {
+	kind, name, days string
+	items            []fixtureItem
+}{
+	{"gym", "Upper body", "0", []fixtureItem{{"Chest-supported Row", 8, 0, ""}, {"Pull-up", 6, 0, ""}, {"Incline Dumbbell Press", 8, 0, ""},
+		{"Seated Dumbbell Shoulder Press", 10, 0, ""}, {"Reverse Cable Fly", 12, 0, ""}, {"Pallof press", 10, 0, ""}}},
+	{"gym", "Lower body", "2", []fixtureItem{{"Front Squat", 6, 80, ""}, {"Single-Leg Leg Press", 8, 0, ""}, {"Calf Raise", 15, 0, ""}, {"Cable Hip Flexion", 8, 0, ""}}},
+	{"mobility", "Physio", "0,2,3", []fixtureItem{{"Crab walk with band", 0, 0, "3 × 20"}, {"Single-leg Romanian Deadlift", 0, 0, "3 × 12"},
+		{"Stability-Ball Back Extension", 0, 0, "3 × 12"}, {"Kneeling side-plank leg raise", 0, 0, "3 × 8"}}},
+	{"stretch", "Stretch", "0,4", []fixtureItem{{"Couch Stretch / Hip Flexor + Quad", 0, 0, "90 s each side"}, {"Seated Single-Leg Hamstring Stretch", 0, 0, "90 s each side"},
+		{"Adductor Rock-Back Stretch", 0, 0, "90 s each side"}, {"Figure-4 Glute Stretch", 0, 0, "90 s each side"}, {"Open-Book Thoracic Rotation", 0, 0, "90 s each side"}}},
+	{"foam", "Foam roller", "1,3,5,6", nil},
+}
+
+func seedFixture(t *testing.T, db *sql.DB) {
+	t.Helper()
+	if err := insertFixture(db); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("seed/strength-log.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := importCSV(db, ownerID, data); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func insertFixture(db *sql.DB) error {
+	res, err := db.Exec(`INSERT INTO routines (user_id, name, status, started_on) VALUES (?, 'Upper / Lower', 'active', '2026-12-01')`, ownerID)
+	if err != nil {
+		return err
+	}
+	rid, _ := res.LastInsertId()
+	for kind, n := range map[string]int{"gym": 2, "mobility": 3, "stretch": 2, "foam": 4} {
+		if _, err := db.Exec(`INSERT INTO routine_kinds (routine_id, kind, per_week) VALUES (?,?,?)`, rid, kind, n); err != nil {
+			return err
+		}
+	}
+	for i, s := range fixtureSessions {
+		res, err := db.Exec(`INSERT INTO sessions (routine_id, kind, name, position, schedule, per_week, days, mode) VALUES (?,?,?,?,'days',?,?,?)`,
+			rid, s.kind, s.name, i+1, len(parseDays(s.days)), s.days, defaultMode(s.kind))
+		if err != nil {
+			return err
+		}
+		sid, _ := res.LastInsertId()
+		for j, it := range s.items {
+			var id int64
+			if err := db.QueryRow(`SELECT id FROM exercises WHERE kind=? AND name=? AND user_id IS NULL`, s.kind, it.name).Scan(&id); err != nil {
+				return fmt.Errorf("fixture: %s %q: %w", s.kind, it.name, err)
+			}
+			if _, err := db.Exec(`INSERT INTO session_exercises (session_id, exercise_id, position, sets, reps, max_kg, dose) VALUES (?,?,?,3,?,?,?)`,
+				sid, id, j+1, it.reps, nullFloat(it.maxKg), it.dose); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

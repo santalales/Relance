@@ -28,6 +28,7 @@ func testApp(t *testing.T, now time.Time) *App {
 	if err := seed(db); err != nil {
 		t.Fatal(err)
 	}
+	seedFixture(t, db)
 	app := &App{cfg: Config{TZ: "Asia/Jerusalem"}, db: db, loc: jlm, now: func() time.Time { return now }}
 	app.pages = mustPages()
 	app.iv = newIntervals(db)

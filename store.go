@@ -36,6 +36,8 @@ type Session struct {
 	Schedule  string // "week" (PerWeek times, any days) or "days"
 	PerWeek   int
 	Days      []int
+	Mode      string // "tick" (tapped done) or "sets" (weight and reps)
+	Extra     bool   // done outside the plan on one date
 	Exercises []SessionExercise
 }
 
@@ -51,6 +53,19 @@ func (s Session) Target() int {
 func (s Session) PlannedOn(wd int) bool { return s.Schedule == "days" && hasDay(s.Days, wd) }
 
 func (s Session) IsGym() bool { return s.Kind == "gym" }
+
+// LogsSets reports whether the session is logged with sets and reps.
+func (s Session) LogsSets() bool { return s.Mode == "sets" }
+
+func validMode(m string) bool { return m == "tick" || m == "sets" }
+
+// defaultMode: gym workouts log sets, the rest are ticked.
+func defaultMode(kind string) string {
+	if kind == "gym" {
+		return "sets"
+	}
+	return "tick"
+}
 
 type Routine struct {
 	ID       int64
@@ -160,41 +175,12 @@ func loadRoutine(db *sql.DB, uid int64, where string, args ...any) (*Routine, er
 	}
 	r.Start, r.End = start.String, end.String
 
-	rows, err := db.Query(`SELECT id, kind, name, position, schedule, per_week, days FROM sessions WHERE routine_id=? ORDER BY position, id`, r.ID)
-	if err != nil {
+	if r.Sessions, err = loadSessions(db, `routine_id=? AND extra=0`, r.ID); err != nil {
 		return nil, err
-	}
-	for rows.Next() {
-		s := Session{RoutineID: r.ID}
-		var days string
-		if err := rows.Scan(&s.ID, &s.Kind, &s.Name, &s.Position, &s.Schedule, &s.PerWeek, &days); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		s.Days = parseDays(days)
-		r.Sessions = append(r.Sessions, s)
-	}
-	rows.Close()
-	for i := range r.Sessions {
-		rows, err := db.Query(`SELECT se.id, se.position, se.sets, se.reps, coalesce(se.max_kg, 0), se.dose, `+exerciseCols+`
-			FROM session_exercises se JOIN exercises e ON e.id = se.exercise_id WHERE se.session_id=? ORDER BY se.position, se.id`, r.Sessions[i].ID)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var se SessionExercise
-			if err := rows.Scan(&se.ID, &se.Position, &se.Sets, &se.Reps, &se.MaxKg, &se.Dose,
-				&se.Exercise.ID, &se.Exercise.Name, &se.Exercise.Kind, &se.Exercise.Muscle, &se.Exercise.StepKg); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			r.Sessions[i].Exercises = append(r.Sessions[i].Exercises, se)
-		}
-		rows.Close()
 	}
 
 	r.Targets = map[string]int{}
-	rows, err = db.Query(`SELECT kind, per_week FROM routine_kinds WHERE routine_id=?`, r.ID)
+	rows, err := db.Query(`SELECT kind, per_week FROM routine_kinds WHERE routine_id=?`, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -208,6 +194,47 @@ func loadRoutine(db *sql.DB, uid int64, where string, args ...any) (*Routine, er
 		r.Targets[k] = n
 	}
 	return r, rows.Err()
+}
+
+// loadSessions loads sessions (and their exercises) matching where.
+func loadSessions(db *sql.DB, where string, args ...any) ([]Session, error) {
+	rows, err := db.Query(`SELECT id, routine_id, kind, name, position, schedule, per_week, days, mode, extra FROM sessions WHERE `+where+` ORDER BY position, id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	var out []Session
+	for rows.Next() {
+		var s Session
+		var days string
+		if err := rows.Scan(&s.ID, &s.RoutineID, &s.Kind, &s.Name, &s.Position, &s.Schedule, &s.PerWeek, &days, &s.Mode, &s.Extra); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		s.Days = parseDays(days)
+		out = append(out, s)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		rows, err := db.Query(`SELECT se.id, se.position, se.sets, se.reps, coalesce(se.max_kg, 0), se.dose, `+exerciseCols+`
+			FROM session_exercises se JOIN exercises e ON e.id = se.exercise_id WHERE se.session_id=? ORDER BY se.position, se.id`, out[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var se SessionExercise
+			if err := rows.Scan(&se.ID, &se.Position, &se.Sets, &se.Reps, &se.MaxKg, &se.Dose,
+				&se.Exercise.ID, &se.Exercise.Name, &se.Exercise.Kind, &se.Exercise.Muscle, &se.Exercise.StepKg); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[i].Exercises = append(out[i].Exercises, se)
+		}
+		rows.Close()
+	}
+	return out, nil
 }
 
 func activeRoutine(db *sql.DB, uid int64) (*Routine, error) {
@@ -249,23 +276,14 @@ func pastRoutines(db *sql.DB, uid int64) ([]Routine, error) {
 
 // sessionByID returns one of the user's sessions; sql.ErrNoRows if it isn't theirs.
 func sessionByID(db *sql.DB, uid, id int64) (*Session, error) {
-	var rid int64
-	if err := db.QueryRow(`SELECT s.routine_id FROM sessions s JOIN routines r ON r.id = s.routine_id WHERE s.id=? AND r.user_id=?`, id, uid).Scan(&rid); err != nil {
-		return nil, err
-	}
-	r, err := loadRoutine(db, uid, `id=?`, rid)
+	list, err := loadSessions(db, `id=? AND routine_id IN (SELECT id FROM routines WHERE user_id=?)`, id, uid)
 	if err != nil {
 		return nil, err
 	}
-	if r == nil {
+	if len(list) == 0 {
 		return nil, sql.ErrNoRows
 	}
-	for i := range r.Sessions {
-		if r.Sessions[i].ID == id {
-			return &r.Sessions[i], nil
-		}
-	}
-	return nil, sql.ErrNoRows
+	return &list[0], nil
 }
 
 // history returns every date the user logged an exercise, across all their

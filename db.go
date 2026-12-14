@@ -199,6 +199,31 @@ INSERT INTO settings_new SELECT 1, key, value FROM settings;
 DROP TABLE settings;
 ALTER TABLE settings_new RENAME TO settings;
 `,
+	// 3: how a workout is logged (ticked done, or sets and reps), workouts
+	// logged outside the plan, and more detail on synced rides and runs.
+	`
+-- 'tick': tapped done. 'sets': weight and reps per set, any kind.
+ALTER TABLE sessions ADD COLUMN mode TEXT NOT NULL DEFAULT 'tick' CHECK (mode IN ('tick','sets'));
+UPDATE sessions SET mode = 'sets' WHERE kind = 'gym';
+-- An extra session is a workout done outside the plan on one date. It lives
+-- in the routine in force that day so the workout keeps its name, kind and
+-- exercises; it is never scheduled, edited in the editor or copied to a draft.
+ALTER TABLE sessions ADD COLUMN extra INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE activities ADD COLUMN elapsed_s INTEGER;
+ALTER TABLE activities ADD COLUMN elevation_m REAL;
+ALTER TABLE activities ADD COLUMN avg_speed REAL;      -- m/s
+ALTER TABLE activities ADD COLUMN avg_watts INTEGER;
+ALTER TABLE activities ADD COLUMN np_watts INTEGER;    -- weighted average power
+ALTER TABLE activities ADD COLUMN intensity REAL;      -- intensity factor, percent
+ALTER TABLE activities ADD COLUMN avg_hr INTEGER;
+ALTER TABLE activities ADD COLUMN max_hr INTEGER;
+ALTER TABLE activities ADD COLUMN cadence REAL;
+ALTER TABLE activities ADD COLUMN kj INTEGER;
+ALTER TABLE activities ADD COLUMN calories INTEGER;
+ALTER TABLE activities ADD COLUMN decoupling REAL;     -- aerobic decoupling, percent
+ALTER TABLE activities ADD COLUMN rpe INTEGER;
+`,
 }
 
 // ownerID is the account that owns the data from before accounts existed
@@ -326,31 +351,9 @@ var otherLibrary = map[string][]string{
 // Shown in Progress until the user picks their own.
 var defaultProgress = []string{"Bench Press", "Deadlift", "Back Squat", "Overhead Press", "Pull-up"}
 
-type seedItem struct {
-	name  string
-	reps  int
-	maxKg float64
-	dose  string
-}
-
-// Roy's routine as of December 2026 (from his Weekly Training Schedule sheet).
-var seedSessions = []struct {
-	kind, name, days string
-	items            []seedItem
-}{
-	{"gym", "Upper body", "0", []seedItem{{"Chest-supported Row", 8, 0, ""}, {"Pull-up", 6, 0, ""}, {"Incline Dumbbell Press", 8, 0, ""},
-		{"Seated Dumbbell Shoulder Press", 10, 0, ""}, {"Reverse Cable Fly", 12, 0, ""}, {"Pallof press", 10, 0, ""}}},
-	{"gym", "Lower body", "2", []seedItem{{"Front Squat", 6, 80, ""}, {"Single-Leg Leg Press", 8, 0, ""}, {"Calf Raise", 15, 0, ""}, {"Cable Hip Flexion", 8, 0, ""}}},
-	{"mobility", "Physio", "0,2,3", []seedItem{{"Crab walk with band", 0, 0, "3 × 20"}, {"Single-leg Romanian Deadlift", 0, 0, "3 × 12"},
-		{"Stability-Ball Back Extension", 0, 0, "3 × 12"}, {"Kneeling side-plank leg raise", 0, 0, "3 × 8"}}},
-	{"stretch", "Stretch", "0,4", []seedItem{{"Couch Stretch / Hip Flexor + Quad", 0, 0, "90 s each side"}, {"Seated Single-Leg Hamstring Stretch", 0, 0, "90 s each side"},
-		{"Adductor Rock-Back Stretch", 0, 0, "90 s each side"}, {"Figure-4 Glute Stretch", 0, 0, "90 s each side"}, {"Open-Book Thoracic Rotation", 0, 0, "90 s each side"}}},
-	{"foam", "Foam roller", "1,3,5,6", nil},
-}
-
-// seed fills an empty database: the shared exercise libraries, and for the
-// owner (user 1, the first account) the default Progress list, Roy's
-// current routine and the sessions logged so far.
+// seed fills an empty database: the shared exercise libraries and the
+// owner's (user 1, the first account) default Progress list. There is no
+// starting routine: each person builds their own.
 func seed(db *sql.DB) error {
 	var n int
 	if err := db.QueryRow(`SELECT count(*) FROM exercises`).Scan(&n); err != nil || n > 0 {
@@ -383,41 +386,7 @@ func seed(db *sql.DB) error {
 			return err
 		}
 	}
-	res, err := tx.Exec(`INSERT INTO routines (user_id, name, status, started_on) VALUES (?, 'Upper / Lower', 'active', '2026-12-01')`, ownerID)
-	if err != nil {
-		return err
-	}
-	rid, _ := res.LastInsertId()
-	for kind, n := range map[string]int{"gym": 2, "mobility": 3, "stretch": 2, "foam": 4} {
-		if _, err := tx.Exec(`INSERT INTO routine_kinds (routine_id, kind, per_week) VALUES (?,?,?)`, rid, kind, n); err != nil {
-			return err
-		}
-	}
-	for i, s := range seedSessions {
-		res, err := tx.Exec(`INSERT INTO sessions (routine_id, kind, name, position, schedule, per_week, days) VALUES (?,?,?,?,'days',?,?)`,
-			rid, s.kind, s.name, i+1, len(parseDays(s.days)), s.days)
-		if err != nil {
-			return err
-		}
-		sid, _ := res.LastInsertId()
-		for j, it := range s.items {
-			id := exID[s.kind+"|"+it.name]
-			if id == 0 {
-				return fmt.Errorf("seed: unknown %s exercise %q", s.kind, it.name)
-			}
-			if _, err := tx.Exec(`INSERT INTO session_exercises (session_id, exercise_id, position, sets, reps, max_kg, dose) VALUES (?,?,?,3,?,?,?)`,
-				sid, id, j+1, it.reps, nullFloat(it.maxKg), it.dose); err != nil {
-				return err
-			}
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	if _, err := importCSV(db, ownerID, seedCSV); err != nil {
-		return fmt.Errorf("seed history: %w", err)
-	}
-	return nil
+	return tx.Commit()
 }
 
 // setupUser gives a new account the default Progress list.
