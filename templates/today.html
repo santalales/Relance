@@ -14,20 +14,25 @@
   {{range .Acts}}<a class="act{{if .Planned}} plan{{end}}"{{if .URL}} href="{{.URL}}"{{end}}><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></a>{{end}}
 </section>{{end}}
 
-{{range .Cards}}<section class="card{{if .Done}} done{{end}}">
-  <div class="row"><h2>{{.Label}}</h2><span class="{{if .Done}}ok{{else if .Warn}}warn{{else}}muted{{end}}">{{.Status}}</span></div>
-  {{if .Lines}}<ul class="plain">{{range .Lines}}<li><span>{{.Name}}</span><span class="muted">{{.Sets}}</span></li>{{end}}</ul>{{end}}
-  {{if .URL}}<a class="btn{{if not .Done}} primary{{end}}" href="{{.URL}}">{{if .Done}}Edit{{else}}Log{{end}}</a>{{end}}
+{{range $i, $c := .Cards}}<section class="card fold{{if .Done}} done{{end}}">
+  <div class="row fhead">
+    <button type="button" class="ftoggle" aria-expanded="false" aria-controls="c{{$i}}"><span><h2>{{.Label}}</h2><span class="sub {{if .Done}}ok{{else if .Warn}}warn{{end}}">{{.Status}}</span></span><i class="chev" aria-hidden="true"></i></button>
+    {{if and .URL (not .Done)}}<a class="btn small primary" href="{{.URL}}">Log</a>{{end}}
+  </div>
+  <div class="fbody" id="c{{$i}}">
+    {{if .Lines}}<ul class="plain">{{range .Lines}}<li><span>{{.Name}}</span><span class="muted">{{.Sets}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No exercises.</p>{{end}}
+    {{if .URL}}<a class="btn" href="{{.URL}}">{{if .Done}}Edit{{else}}Log, adding or removing exercises as needed{{end}}</a>{{end}}
+  </div>
 </section>{{end}}
 </div>
 
 <div class="col">
-{{range .Ticks}}<section class="card tcard{{if .Done}} done{{end}}">
-  <div class="row">
-    <div><h2>{{.Label}}</h2><span class="sub">{{if .Target}}{{.Count}}/{{.Target}} this week{{if .Planned}} · planned{{end}}{{else}}extra{{end}}</span></div>
+{{range $i, $t := .Ticks}}<section class="card fold tcard{{if .Done}} done{{end}}">
+  <div class="row fhead">
+    <button type="button" class="ftoggle" aria-expanded="false" aria-controls="t{{$i}}"{{if not .Items}} disabled{{end}}><span><h2>{{.Label}}</h2><span class="sub">{{if .Target}}{{.Count}}/{{.Target}} this week{{if .Planned}} · planned{{end}}{{else}}extra{{end}}</span></span>{{if .Items}}<i class="chev" aria-hidden="true"></i>{{end}}</button>
     <button type="button" class="tickbtn{{if .Done}} on{{end}}"{{if .CanTick}} data-date="{{.Date}}" data-session="{{.SessionID}}"{{else}} disabled{{end}} aria-pressed="{{if .Done}}true{{else}}false{{end}}" aria-label="{{.Label}} done"></button>
   </div>
-  {{if .Items}}<ul class="plain">{{range .Items}}<li><span>{{.Exercise.Name}}</span><span class="muted">{{.Dose}}</span></li>{{end}}</ul>{{end}}
+  {{if .Items}}<ul class="plain fbody" id="t{{$i}}">{{range .Items}}<li><span>{{.Exercise.Name}}</span><span class="muted">{{.Dose}}</span></li>{{end}}</ul>{{end}}
 </section>{{end}}
 
 {{if .CanLog}}<a class="btn" href="/extra?date={{.Date}}">Log a workout</a>{{end}}

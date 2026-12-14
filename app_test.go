@@ -178,6 +178,8 @@ func TestPagesAndLogging(t *testing.T) {
 	// Log Tuesday's lower body; the next session moves to next Sunday's upper.
 	form := url.Values{"date": {"2026-12-15"}, "rpe": {"7"}}
 	for _, se := range lower.Exercises {
+		form.Add("ex", strconv.FormatInt(se.Exercise.ID, 10))
+		form.Set("n_"+strconv.FormatInt(se.Exercise.ID, 10), "3")
 		for n := 1; n <= 3; n++ {
 			form.Set("w_"+strconv.FormatInt(se.Exercise.ID, 10)+"_"+strconv.Itoa(n), "70")
 			form.Set("r_"+strconv.FormatInt(se.Exercise.ID, 10)+"_"+strconv.Itoa(n), "6")
@@ -548,11 +550,11 @@ func TestExtraWorkouts(t *testing.T) {
 	if rec.Header().Get("Location") != "/log/"+sid+"?date=2026-12-14" {
 		t.Fatalf("add: %s", rec.Header().Get("Location"))
 	}
-	if body := get(t, h, "/log/"+sid+"?date=2026-12-14"); !strings.Contains(body, "Bench Press") || !strings.Contains(body, "Add exercises") {
+	if body := get(t, h, "/log/"+sid+"?date=2026-12-14"); !strings.Contains(body, "Bench Press") || !strings.Contains(body, "Add exercise") {
 		t.Errorf("log form for extra")
 	}
 	b := strconv.FormatInt(bench, 10)
-	call(t, h, "POST", "/log/"+sid, url.Values{"date": {"2026-12-14"}, "w_" + b + "_1": {"60"}, "r_" + b + "_1": {"8"}})
+	call(t, h, "POST", "/log/"+sid, url.Values{"date": {"2026-12-14"}, "ex": {b}, "n_" + b: {"1"}, "w_" + b + "_1": {"60"}, "r_" + b + "_1": {"8"}})
 	call(t, h, "POST", "/extra", url.Values{"date": {"2026-12-14"}, "kind": {"stretch"}, "mode": {"tick"}, "name": {"Evening stretch"}})
 	body := get(t, h, "/?date=2026-12-14")
 	if !strings.Contains(body, "Hotel gym") || !strings.Contains(body, "60 × 8") || !strings.Contains(body, "Evening stretch") {
@@ -568,8 +570,12 @@ func TestExtraWorkouts(t *testing.T) {
 	if !strings.Contains(body, `href="/extra?date=2026-12-14"`) {
 		t.Errorf("no Log a workout button")
 	}
-	if page := get(t, h, "/extra?date=2026-12-14"); !strings.Contains(page, "Lower body") || !strings.Contains(page, "Foam roller") {
+	if page := get(t, h, "/extra?date=2026-12-14"); !strings.Contains(page, "<option value=\""+strconv.FormatInt(sessionNamed(t, app, "Lower body").ID, 10)+"\">Lower body") || !strings.Contains(page, "Foam roller") {
 		t.Errorf("routine workouts not offered:\n%s", page)
+	}
+	lowerID := strconv.FormatInt(sessionNamed(t, app, "Lower body").ID, 10)
+	if rec := call(t, h, "POST", "/extra/routine", url.Values{"date": {"2026-12-14"}, "session": {lowerID}}); rec.Header().Get("Location") != "/log/"+lowerID+"?date=2026-12-14" {
+		t.Errorf("routine workout from the list: %s", rec.Header().Get("Location"))
 	}
 	// A list from the routine is marked done from that page, back to the day.
 	foam := strconv.FormatInt(sessionNamed(t, app, "Foam roller").ID, 10)
@@ -618,5 +624,65 @@ func TestHumanType(t *testing.T) {
 		if got := humanType(in); got != want {
 			t.Errorf("humanType(%q) = %q", in, got)
 		}
+	}
+}
+
+// While logging: drop a planned exercise, add one, add a set; the routine stays.
+func TestLogChangesOnTheFly(t *testing.T) {
+	app := testApp(t, at(2026, 12, 15))
+	h := as(t, app, ownerID)
+	lower := sessionNamed(t, app, "Lower body")
+	path := "/log/" + strconv.FormatInt(lower.ID, 10)
+	id := func(name string) string {
+		var v int64
+		_ = app.db.QueryRow(`SELECT id FROM exercises WHERE kind='gym' AND name=?`, name).Scan(&v)
+		return strconv.FormatInt(v, 10)
+	}
+	fs, calf, rdl := id("Front Squat"), id("Calf Raise"), id("Romanian Deadlift")
+	form := url.Values{"date": {"2026-12-15"}, "ex": {fs, calf}, "n_" + fs: {"2"}, "n_" + calf: {"1"},
+		"w_" + fs + "_1": {"72.5"}, "r_" + fs + "_1": {"5"}, "w_" + fs + "_2": {"72.5"}, "r_" + fs + "_2": {"4"},
+		"w_" + calf + "_1": {"60"}, "r_" + calf + "_1": {"15"}}
+	// Remove calf raise: the form comes back without it, typed values kept.
+	form.Set("op", "drop:"+calf)
+	body := call(t, h, "POST", path, form).Body.String()
+	if strings.Contains(body, `name="ex" value="`+calf+`"`) || !strings.Contains(body, `value="72.5"`) {
+		t.Errorf("drop:\n%s", body)
+	}
+	// Add a set and an exercise.
+	form.Set("op", "set:"+fs)
+	if body := call(t, h, "POST", path, form).Body.String(); !strings.Contains(body, `name="r_`+fs+`_3"`) {
+		t.Errorf("add set")
+	}
+	form.Set("op", "add")
+	form.Set("add", rdl)
+	if body := call(t, h, "POST", path, form).Body.String(); !strings.Contains(body, `name="ex" value="`+rdl+`"`) {
+		t.Errorf("add exercise")
+	}
+	// Save Front Squat and RDL only.
+	form.Del("op")
+	form["ex"] = []string{fs, rdl}
+	form.Set("n_"+rdl, "1")
+	form.Set("w_"+rdl+"_1", "60")
+	form.Set("r_"+rdl+"_1", "8")
+	if rec := call(t, h, "POST", path, form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: %d", rec.Code)
+	}
+	body = get(t, h, path+"?date=2026-12-15")
+	if !strings.Contains(body, "Romanian Deadlift") || strings.Contains(body, `name="ex" value="`+calf+`"`) || !strings.Contains(body, `value="4"`) {
+		t.Errorf("saved workout:\n%s", body)
+	}
+	if got := len(sessionNamed(t, app, "Lower body").Exercises); got != 4 {
+		t.Errorf("routine changed: %d exercises", got)
+	}
+	// Someone else's exercise can't be logged.
+	anaID := mustUser(t, app, "ana2")
+	res, _ := app.db.Exec(`INSERT INTO exercises (user_id, name, kind, muscle, step_kg, custom) VALUES (?, 'Ana lift', 'gym', 'Back', 2.5, 1)`, anaID)
+	ana, _ := res.LastInsertId()
+	a := strconv.FormatInt(ana, 10)
+	call(t, h, "POST", path, url.Values{"date": {"2026-12-15"}, "ex": {a}, "n_" + a: {"1"}, "w_" + a + "_1": {"10"}, "r_" + a + "_1": {"5"}})
+	var n int
+	_ = app.db.QueryRow(`SELECT count(*) FROM sets WHERE exercise_id=?`, ana).Scan(&n)
+	if n != 0 {
+		t.Errorf("logged another user's exercise")
 	}
 }

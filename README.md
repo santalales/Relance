@@ -2,8 +2,8 @@
 
 A small, fast personal training tracker that installs on an iPhone home screen.
 
-- **Today** (a page for any day: ‹ › or swipe): rides and runs, workouts done with their sets, and what is planned that day (plus a day-planned workout missed earlier in the week). Each tap-when-done list (Physio, Stretch, Foam roller...) is a card with its exercises and a one-tap done button. The "Log a workout" button logs any workout of the routine, or a new one, on that day.
-- **Log**: a workout's exercises set by set, starting from what was done last time; change what differs and save. Tracking only: no targets or suggestions.
+- **Today** (a page for any day: ‹ › or swipe): rides and runs, workouts done with their sets, and what is planned that day (plus a day-planned workout missed earlier in the week). Each workout is a closed card with its name, status and its done or Log button; tap it to see its exercises. The "Log a workout" button logs a new workout, or (from a dropdown) any workout of the routine, on that day.
+- **Log**: a workout's exercises set by set, starting from what was done last time; change what differs and save. Remove an exercise, add one or add a set for that day only; the routine stays as it is. Tracking only: no targets or suggestions.
 - **Week**: Sunday to Saturday: rides and runs with their type (done and planned), workouts and ticks, and the week's totals by type. Tap a day to open it; tap a ride on its day to see its power, heart rate, elevation and so on.
 - **Phone or desktop**: one column with tabs at the bottom on a phone; tabs on top and two columns on a desktop; tabs down the side when a phone is turned sideways. The week shows seven days across on wide screens.
 - **Progress**: pick an exercise and see its estimated 1RM (Epley, from sets of 1–10 reps) and volume load (sets × reps × kg) per session. The list starts as Bench Press, Deadlift, Back Squat, Overhead Press and Pull-up; change it in Settings.
@@ -90,6 +90,7 @@ Signed in as the owner, `https://<your domain>/backup.db` downloads a copy too (
 | `progress.go` | estimated 1RM and volume |
 | `intervals.go` | intervals.icu sync into a local cache (every 10 min) |
 | `handlers.go` | routes and pages |
+| `logform.go` | the log form and its on-the-fly changes |
 | `routine.go` | routine versions (draft, active, archived) and the builder |
 | `settings.go` | theme, Progress exercises, connections |
 | `chart.go` | server-side SVG chart |

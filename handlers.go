@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -12,13 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 )
 
 // assetVersion busts browser caches when static files change
 // (keep static/sw.js in step).
-const assetVersion = "6"
+const assetVersion = "7"
 
 type page struct {
 	Title string
@@ -157,152 +155,6 @@ func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]bool{"on": on})
-}
-
-// --- Log a session ---
-
-type logSet struct {
-	No       int
-	Kg, Reps string
-}
-
-type logEx struct {
-	ID         int64
-	Name, Last string
-	Sets       []logSet
-}
-
-type logData struct {
-	SessionID   int64
-	Label, Date string
-	Back        string
-	AddURL      string // extra workouts can gain exercises while logging
-	RPE         int
-	Existing    bool
-	Exercises   []logEx
-	RPEs        []int
-}
-
-func (a *App) dateParam(r *http.Request) string {
-	if d := r.FormValue("date"); d != "" {
-		if _, err := time.ParseInLocation(dateFmt, d, a.loc); err == nil {
-			return d
-		}
-	}
-	return a.today().Format(dateFmt)
-}
-
-func dayURL(date string) string { return "/?date=" + date }
-
-func (a *App) sessionParam(w http.ResponseWriter, r *http.Request) (*Session, bool) {
-	id, ok := pathID(r)
-	if !ok {
-		http.NotFound(w, r)
-		return nil, false
-	}
-	s, err := sessionByID(a.db, uid(r), id)
-	if err == sql.ErrNoRows || (err == nil && !s.LogsSets()) {
-		http.NotFound(w, r)
-		return nil, false
-	}
-	if err != nil {
-		a.fail(w, err)
-		return nil, false
-	}
-	return s, true
-}
-
-// handleLogForm shows a session's exercises to fill in set by set. A new
-// log starts from what was done last time; nothing is suggested.
-func (a *App) handleLogForm(w http.ResponseWriter, r *http.Request) {
-	s, ok := a.sessionParam(w, r)
-	if !ok {
-		return
-	}
-	u := uid(r)
-	date := a.dateParam(r)
-	wk, logged, err := workoutOn(a.db, u, date, s.ID)
-	if err != nil {
-		a.fail(w, err)
-		return
-	}
-	data := logData{SessionID: s.ID, Label: s.Name, Date: date, Back: dayURL(date), Existing: wk != nil, RPEs: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}}
-	if wk != nil {
-		data.RPE = wk.RPE
-	}
-	if s.Extra {
-		data.AddURL = fmt.Sprintf("/extra/%d/add?date=%s", s.ID, date)
-	}
-	for _, se := range s.Exercises {
-		last, lastDate, err := lastSets(a.db, u, se.Exercise.ID, date) // sessions before this date
-		if err != nil {
-			a.fail(w, err)
-			return
-		}
-		le := logEx{ID: se.Exercise.ID, Name: se.Exercise.Name, Last: "First time"}
-		if len(last) > 0 {
-			d, _ := time.ParseInLocation(dateFmt, lastDate, a.loc)
-			le.Last = setsText(last) + " · " + d.Format("2 Jan")
-		}
-		if wk != nil {
-			for _, st := range logged[se.Exercise.ID] {
-				le.Sets = append(le.Sets, logSet{No: st.No, Kg: kg(st.Kg), Reps: strconv.Itoa(st.Reps)})
-			}
-		}
-		n := max(se.Sets, len(last), 1)
-		for i := len(le.Sets); i < n; i++ {
-			st := logSet{No: i + 1}
-			if wk == nil && len(last) > 0 {
-				p := last[min(i, len(last)-1)]
-				if p.Kg > 0 {
-					st.Kg = kg(p.Kg)
-				}
-				st.Reps = strconv.Itoa(p.Reps)
-			}
-			le.Sets = append(le.Sets, st)
-		}
-		data.Exercises = append(data.Exercises, le)
-	}
-	a.render(w, r, "log", page{Title: data.Label, Tab: "today", Data: data})
-}
-
-func (a *App) handleLogSave(w http.ResponseWriter, r *http.Request) {
-	s, ok := a.sessionParam(w, r)
-	if !ok {
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad form", http.StatusBadRequest)
-		return
-	}
-	date := a.dateParam(r)
-	if r.FormValue("delete") == "1" {
-		if err := saveWorkout(a.db, uid(r), date, s.ID, 0, nil); err != nil {
-			a.fail(w, err)
-			return
-		}
-		http.Redirect(w, r, dayURL(date), http.StatusSeeOther)
-		return
-	}
-	sets := map[int64][]SetRec{}
-	for _, se := range s.Exercises {
-		id := se.Exercise.ID
-		for n := 1; n <= 12; n++ {
-			reps, err := strconv.Atoi(strings.TrimSpace(r.FormValue(fmt.Sprintf("r_%d_%d", id, n))))
-			if err != nil || reps <= 0 {
-				continue
-			}
-			ws := strings.Replace(strings.TrimSpace(r.FormValue(fmt.Sprintf("w_%d_%d", id, n))), ",", ".", 1)
-			wv, _ := strconv.ParseFloat(ws, 64) // empty = bodyweight
-			sets[id] = append(sets[id], SetRec{No: len(sets[id]) + 1, Kg: wv, Reps: reps})
-		}
-	}
-	rpe, _ := strconv.Atoi(r.FormValue("rpe"))
-	if err := saveWorkout(a.db, uid(r), date, s.ID, rpe, sets); err != nil {
-		a.fail(w, err)
-		return
-	}
-	http.Redirect(w, r, dayURL(date), http.StatusSeeOther)
 }
 
 // --- Backup ---

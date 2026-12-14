@@ -45,6 +45,15 @@
     }, { passive: true });
   }
 
+  // Day cards open and close.
+  document.addEventListener("click", (ev) => {
+    const t = ev.target.closest(".ftoggle");
+    if (!t || t.disabled) return;
+    const open = t.getAttribute("aria-expanded") !== "true";
+    t.setAttribute("aria-expanded", String(open));
+    t.closest(".fold").classList.toggle("open", open);
+  });
+
   // Confirm destructive buttons.
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-confirm]");

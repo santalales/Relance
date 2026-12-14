@@ -2,15 +2,7 @@
 <header class="head row"><a class="nav" href="/?date={{.Date}}" aria-label="Back">‹</a><div class="center"><h1>Log a workout</h1><span class="muted small">{{.DateLabel}}</span></div><span class="nav"></span></header>
 {{if .NoRoutine}}<section class="card"><p class="muted">Create a routine first.</p><a class="btn primary" href="/routine">Routine</a></section>{{else}}
 <div class="cols">
-{{if .Routine}}<section class="col stack">
-  <h3 class="sect">From your routine</h3>
-  {{range .Routine}}{{if .URL}}<a class="btn choice" href="{{.URL}}"><span>{{.Label}}</span><span class="muted small">{{.Kind}}</span></a>{{else}}
-  <form method="post" action="/done"><input type="hidden" name="date" value="{{$.Data.Date}}"><input type="hidden" name="session" value="{{.SessionID}}"><input type="hidden" name="back" value="day">
-    <button class="btn choice" type="submit"><span>{{.Label}}</span><span class="muted small">{{.Kind}} · mark done</span></button></form>{{end}}{{end}}
-</section>{{end}}
-<section class="col stack">
-<h3 class="sect">Something else</h3>
-<form method="post" action="/extra" class="card stack">
+<form method="post" action="/extra" class="card stack col">
   <input type="hidden" name="date" value="{{.Date}}">
   <label class="field">Name <input name="name" placeholder="e.g. Hotel gym" autocomplete="off"></label>
   <div class="seg two" role="radiogroup" aria-label="Type">
@@ -22,6 +14,11 @@
   </div>
   <button class="btn primary" type="submit">Next</button>
 </form>
-</section>
+{{if .Routine}}<form method="post" action="/extra/routine" class="card stack col">
+  <input type="hidden" name="date" value="{{.Date}}">
+  <label for="rsess" class="sub">Or a workout from your routine</label>
+  <select id="rsess" name="session" class="select">{{range .Routine}}<option value="{{.SessionID}}">{{.Label}} · {{.Kind}}</option>{{end}}</select>
+  <button class="btn" type="submit">Log it</button>
+</form>{{end}}
 </div>{{end}}
 {{end}}{{end}}

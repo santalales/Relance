@@ -19,8 +19,8 @@ type extraData struct {
 
 // routineChoice is a workout of the routine that can be logged that day.
 type routineChoice struct {
-	Label, Kind, URL string
-	SessionID        int64 // ticked straight away
+	Label, Kind string
+	SessionID   int64
 }
 
 func (a *App) handleExtraForm(w http.ResponseWriter, r *http.Request) {
@@ -51,13 +51,7 @@ func (a *App) handleExtraForm(w http.ResponseWriter, r *http.Request) {
 			if done[sessionKey(s.Kind, s.Name)] {
 				continue
 			}
-			c := routineChoice{Label: s.Name, Kind: kindLabel(s.Kind)}
-			if s.LogsSets() {
-				c.URL = fmt.Sprintf("/log/%d?date=%s", s.ID, date)
-			} else {
-				c.SessionID = s.ID
-			}
-			data.Routine = append(data.Routine, c)
+			data.Routine = append(data.Routine, routineChoice{Label: s.Name, Kind: kindLabel(s.Kind), SessionID: s.ID})
 		}
 	}
 	a.render(w, r, "extra", page{Title: "Log a workout", Tab: "today", Data: data})
@@ -117,6 +111,39 @@ func (a *App) handleExtraCreate(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/extra/%d/add?date=%s", sid, date), http.StatusSeeOther)
 }
 
+// handleExtraRoutine logs a workout of the routine picked from the list:
+// one logged with sets opens its form, a tap-when-done one is marked done.
+func (a *App) handleExtraRoutine(w http.ResponseWriter, r *http.Request) {
+	date := a.dateParam(r)
+	d, _ := time.ParseInLocation(dateFmt, date, a.loc)
+	id, err := strconv.ParseInt(r.FormValue("session"), 10, 64)
+	if err != nil || d.After(a.today()) {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	s, err := sessionByID(a.db, uid(r), id)
+	if err != nil {
+		http.Error(w, "unknown workout", http.StatusBadRequest)
+		return
+	}
+	if s.LogsSets() {
+		http.Redirect(w, r, fmt.Sprintf("/log/%d?date=%s", s.ID, date), http.StatusSeeOther)
+		return
+	}
+	wk, _, err := workoutOn(a.db, uid(r), date, s.ID)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	if wk == nil {
+		if _, err := toggleDone(a.db, uid(r), date, s.ID); err != nil {
+			a.fail(w, err)
+			return
+		}
+	}
+	http.Redirect(w, r, dayURL(date), http.StatusSeeOther)
+}
+
 // extraSession wraps handlers for one of the user's extra sessions.
 func (a *App) extraSession(fn func(w http.ResponseWriter, r *http.Request, s *Session) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -139,6 +166,7 @@ func (a *App) extraSession(fn func(w http.ResponseWriter, r *http.Request, s *Se
 func (a *App) extraRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /extra", a.handleExtraForm)
 	mux.HandleFunc("POST /extra", a.handleExtraCreate)
+	mux.HandleFunc("POST /extra/routine", a.handleExtraRoutine)
 	logURL := func(s *Session, date string) string { return fmt.Sprintf("/log/%d?date=%s", s.ID, date) }
 	mux.HandleFunc("GET /extra/{id}/add", a.extraSession(func(w http.ResponseWriter, r *http.Request, s *Session) error {
 		d, err := a.pickFor(uid(r), s)

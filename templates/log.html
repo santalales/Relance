@@ -1,25 +1,34 @@
-{{define "content"}}{{with .Data}}{{$rpe := .RPE}}
+{{define "content"}}{{with .Data}}{{$rpe := .RPE}}{{$sid := .SessionID}}
 <header class="head row"><a class="nav" href="{{.Back}}" aria-label="Back">‹</a><h1>{{.Label}}</h1><span class="nav"></span></header>
 <form method="post" action="/log/{{.SessionID}}" class="logform">
+  <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>{{/* Enter in a field saves, not the first ✕ */}}
   <label class="field">Date <input type="date" name="date" value="{{.Date}}" required></label>
-  {{range .Exercises}}{{$id := .ID}}
-  <fieldset class="card exlog">
-    <legend>{{.Name}}</legend>
+  {{range .Exercises}}{{$id := .ID}}{{$name := .Name}}
+  <fieldset class="card exlog" id="ex-{{.ID}}" aria-label="{{.Name}}">
+    <input type="hidden" name="ex" value="{{.ID}}"><input type="hidden" name="n_{{.ID}}" value="{{len .Sets}}">
+    <div class="row"><h3>{{.Name}}</h3>
+      <button type="submit" class="del" name="op" value="drop:{{.ID}}" formaction="/log/{{$sid}}#addex" formnovalidate aria-label="Remove {{.Name}} from this workout">✕</button></div>
     <p class="sub">Last: {{.Last}}</p>
     <div class="sets">
       <span class="sh">Set</span><span class="sh">kg</span><span class="sh">Reps</span>
-      {{range .Sets}}<span class="sn">{{.No}}</span><input name="w_{{$id}}_{{.No}}" value="{{.Kg}}" inputmode="decimal" autocomplete="off" aria-label="Set {{.No}} weight in kg"><input name="r_{{$id}}_{{.No}}" value="{{.Reps}}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Set {{.No}} reps">
+      {{range .Sets}}<span class="sn">{{.No}}</span><input name="w_{{$id}}_{{.No}}" value="{{.Kg}}" inputmode="decimal" autocomplete="off" aria-label="{{$name}} set {{.No}} weight in kg"><input name="r_{{$id}}_{{.No}}" value="{{.Reps}}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="{{$name}} set {{.No}} reps">
       {{end}}
     </div>
+    <button type="submit" class="link" name="op" value="set:{{.ID}}" formaction="/log/{{$sid}}#ex-{{.ID}}" formnovalidate>+ Set</button>
   </fieldset>
-  {{else}}<p class="muted">This workout has no exercises.</p>
+  {{else}}<p class="muted">No exercises yet.</p>
   {{end}}
-  {{if .AddURL}}<a class="link" href="{{.AddURL}}">Add exercises</a>{{end}}
+  {{if .AddGroups}}<div class="addrow addex" id="addex">
+    <select name="add" class="mini" aria-label="Exercise to add">
+      {{range .AddGroups}}<optgroup label="{{.Label}}">{{range .Exercises}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</optgroup>{{end}}
+    </select>
+    <button class="btn" type="submit" name="op" value="add" formaction="/log/{{.SessionID}}#addex" formnovalidate>Add exercise</button>
+  </div>{{end}}
   <label class="field">Session effort (RPE)
     <select name="rpe"><option value="">—</option>{{range .RPEs}}<option value="{{.}}"{{if eq . $rpe}} selected{{end}}>{{.}}</option>{{end}}</select>
   </label>
-  <p class="sub">Leave a set's reps empty to skip it. An empty weight means bodyweight.</p>
+  <p class="sub">Changes here are for this workout only; the routine stays as it is. Leave a set's reps empty to skip it. An empty weight means bodyweight.</p>
   <button class="btn primary" type="submit">Save</button>
-  {{if .Existing}}<button class="btn danger" type="submit" name="delete" value="1" formnovalidate data-confirm="Delete this session?">Delete</button>{{end}}
+  {{if .Existing}}<button class="btn danger" type="submit" name="delete" value="1" formnovalidate data-confirm="Delete this workout?">Delete</button>{{end}}
 </form>
 {{end}}{{end}}

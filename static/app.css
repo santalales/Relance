@@ -45,7 +45,7 @@ h2 { font-size: 17px; margin: 0; font-weight: 600; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* Day: a card per list, with its done button */
-.tcard .row { align-items: flex-start; }
+
 .tickbtn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line); background: transparent; display: grid; place-items: center; cursor: pointer; transition: background .12s, border-color .12s; }
 .tickbtn.on { background: var(--ok); border-color: var(--ok); }
 .tickbtn.on::after { content: ""; width: 11px; height: 19px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
@@ -265,3 +265,16 @@ a.act[href] span:first-child { color: var(--accent); }
   .logform > .field, .logform > .sub, .logform > .btn, .logform > .link { grid-column: 1 / -1; }
   .pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
 }
+.exlog { border: 1px solid var(--line); min-width: 0; }
+.exlog .link { align-self: flex-start; padding: 0; }
+.addex select { flex: 1; min-width: 0; font-size: 16px; padding: 10px; }
+/* Day cards: closed until tapped (only when JS can open them) */
+.fhead { align-items: center; }
+.ftoggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font: inherit; color: var(--fg); background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.ftoggle > span { flex: 1; min-width: 0; }
+.ftoggle:disabled { cursor: default; color: var(--fg); }
+.chev { flex: none; width: 8px; height: 8px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); margin: 0 6px 4px; transition: transform .15s; }
+.fold.open .chev { transform: rotate(-135deg); margin-bottom: -2px; }
+.js .fold:not(.open) .fbody { display: none; }
+.fbody { display: flex; flex-direction: column; gap: 10px; }
+.btn.small { width: auto; flex: none; padding: 8px 16px; font-size: 15px; }
