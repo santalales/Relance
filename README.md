@@ -2,9 +2,10 @@
 
 A small, fast personal training tracker that installs on an iPhone home screen.
 
-- **Today** (a page for any day: ‹ › or swipe): rides and runs, workouts done with their sets, and what is planned that day (plus a day-planned workout missed earlier in the week). Tap-when-done lists tick with one tap. "Log another workout" logs any workout of the routine, or a new one, on that day.
+- **Today** (a page for any day: ‹ › or swipe): rides and runs, workouts done with their sets, and what is planned that day (plus a day-planned workout missed earlier in the week). Each tap-when-done list (Physio, Stretch, Foam roller...) is a card with its exercises and a one-tap done button. The "Log a workout" button logs any workout of the routine, or a new one, on that day.
 - **Log**: a workout's exercises set by set, starting from what was done last time; change what differs and save. Tracking only: no targets or suggestions.
-- **Calendar** (the Week tab): four weeks as rows of seven days, like intervals.icu: rides and runs (done and planned), workouts and ticks, with a summary under each week. Tap a day to open it; tap a ride to see its power, heart rate, elevation and so on.
+- **Week**: Sunday to Saturday: rides and runs with their type (done and planned), workouts and ticks, and the week's totals by type. Tap a day to open it; tap a ride on its day to see its power, heart rate, elevation and so on.
+- **Phone or desktop**: one column with tabs at the bottom on a phone; tabs on top and two columns on a desktop; tabs down the side when a phone is turned sideways. The week shows seven days across on wide screens.
 - **Progress**: pick an exercise and see its estimated 1RM (Epley, from sets of 1–10 reps) and volume load (sets × reps × kg) per session. The list starts as Bench Press, Deadlift, Back Squat, Overhead Press and Pull-up; change it in Settings.
 - **Routine**: edited in three short steps. 1) How many times a week for each type: Gym, Mobility (physio included), Stretching, Foam rolling. 2) Tap a type to list its workouts and how often each happens (one workout can happen twice a week). 3) Tap a workout for its exercises: type one or pick from the library. Each workout is either tapped done or logged with sets and reps (planned sets × reps, or a free amount such as "3 × 12" for tap-when-done lists). A workout can also be pinned to days instead of a count.
 - **Settings**: light, dark or system theme; the Progress list (tap to remove, search or filter by category to add); connections (intervals.icu now, Strava and Garmin later); backup download.
@@ -83,7 +84,7 @@ Signed in as the owner, `https://<your domain>/backup.db` downloads a copy too (
 | `store.go` | queries |
 | `format.go` | weights, sets, weeks |
 | `day.go` | the day page (Today) and what is due |
-| `calendar.go` | the calendar |
+| `week.go` | the week |
 | `extra.go` | workouts done outside the plan |
 | `activity.go` | ride and run detail |
 | `progress.go` | estimated 1RM and volume |

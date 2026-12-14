@@ -9,6 +9,7 @@
   <noscript><button class="btn" type="submit">Show</button></noscript>
 </form>
 {{if .Logged}}
+<div class="pgrid">
 {{if .Strength}}<section class="card">
   <h2>Estimated 1RM</h2>
   <div class="chartbox">{{.Strength}}</div>
@@ -19,6 +20,7 @@
   <div class="chartbox">{{.Volume}}</div>
   <p class="sub">{{.VolumeNote}}</p>
 </section>{{end}}
+</div>
 <section class="card">
   <table class="list">{{range .Sessions}}<tr><td>{{.Date}}</td><td>{{.Sets}}</td></tr>{{end}}</table>
 </section>

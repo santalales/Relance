@@ -18,7 +18,7 @@ import (
 
 // assetVersion busts browser caches when static files change
 // (keep static/sw.js in step).
-const assetVersion = "5"
+const assetVersion = "6"
 
 type page struct {
 	Title string
@@ -149,6 +149,10 @@ func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
 	on, err := toggleDone(a.db, u, date, sid)
 	if err != nil {
 		a.fail(w, err)
+		return
+	}
+	if r.FormValue("back") == "day" { // a plain form, not the one-tap button
+		http.Redirect(w, r, dayURL(date), http.StatusSeeOther)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

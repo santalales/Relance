@@ -9,6 +9,7 @@
     const set = (v) => {
       btn.classList.toggle("on", v);
       btn.setAttribute("aria-pressed", String(v));
+      btn.closest(".tcard")?.classList.toggle("done", v);
     };
     set(on);
     if (navigator.vibrate) navigator.vibrate(8);
@@ -26,7 +27,7 @@
     }
   });
 
-  // Day pages: swipe left or right for the next or previous day.
+  // Day and week pages: swipe left or right for the next or previous one.
   const swipe = document.querySelector("[data-swipe]");
   if (swipe) {
     let x0 = null, y0 = 0;

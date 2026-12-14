@@ -14,6 +14,13 @@ type extraData struct {
 	Date, DateLabel string
 	Kinds           []struct{ Key, Label, Single string }
 	NoRoutine       bool
+	Routine         []routineChoice
+}
+
+// routineChoice is a workout of the routine that can be logged that day.
+type routineChoice struct {
+	Label, Kind, URL string
+	SessionID        int64 // ticked straight away
 }
 
 func (a *App) handleExtraForm(w http.ResponseWriter, r *http.Request) {
@@ -24,8 +31,36 @@ func (a *App) handleExtraForm(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	a.render(w, r, "extra", page{Title: "New workout", Tab: "today", Data: extraData{
-		Date: date, DateLabel: d.Format("Monday 2 Jan"), Kinds: kinds, NoRoutine: rid == 0}})
+	data := extraData{Date: date, DateLabel: d.Format("Monday 2 Jan"), Kinds: kinds, NoRoutine: rid == 0}
+	if rid != 0 {
+		rt, err := loadRoutine(a.db, uid(r), `id=?`, rid)
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		logged, err := workoutsBetween(a.db, uid(r), date, date)
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		done := map[string]bool{}
+		for _, wk := range logged[date] {
+			done[sessionKey(wk.Kind, wk.SessionName)] = true
+		}
+		for _, s := range rt.Sessions {
+			if done[sessionKey(s.Kind, s.Name)] {
+				continue
+			}
+			c := routineChoice{Label: s.Name, Kind: kindLabel(s.Kind)}
+			if s.LogsSets() {
+				c.URL = fmt.Sprintf("/log/%d?date=%s", s.ID, date)
+			} else {
+				c.SessionID = s.ID
+			}
+			data.Routine = append(data.Routine, c)
+		}
+	}
+	a.render(w, r, "extra", page{Title: "Log a workout", Tab: "today", Data: data})
 }
 
 // extraRoutine is the routine an extra workout on date is filed under: the

@@ -1,22 +1,18 @@
 {{define "content"}}{{with .Data}}
-<header class="head row">
-  <a class="nav" href="{{.PrevURL}}" aria-label="Earlier weeks">‹</a>
+<header class="head row" data-swipe>
+  <a class="nav" href="{{.PrevURL}}" aria-label="Previous week" data-prev>‹</a>
   <h1>{{.Title}}</h1>
-  <a class="nav" href="{{.NextURL}}" aria-label="Later weeks">›</a>
+  <a class="nav" href="{{.NextURL}}" aria-label="Next week" data-next>›</a>
 </header>
-{{if not .ShowsToday}}<p class="center"><a href="/week">Back to this week</a></p>{{end}}
-<div class="cal">
-  <div class="cal-head" aria-hidden="true">{{range .DayNames}}<span>{{.}}</span>{{end}}</div>
-  {{range .Weeks}}<section class="cal-week{{if .Current}} current{{end}}">
-    <div class="cal-row">
-      {{range .Days}}<a class="cal-day{{if .IsToday}} today{{end}}{{if .IsPast}} past{{end}}" href="{{.URL}}">
-        <span class="cal-num">{{if .Month}}<b>{{.Month}}</b> {{end}}{{.Num}}</span>
-        {{range .Items}}<span class="ci {{.Class}}{{if .Done}} done{{end}}{{if .Planned}} planned{{end}}{{if .Missed}} missed{{end}}" title="{{.Title}}">{{.Text}}</span>{{end}}
-        {{if .Dots}}<span class="dots">{{range .Dots}}<i class="dot {{.Class}}{{if .Done}} done{{end}}{{if .Missed}} missed{{end}}" title="{{.Title}}"></i>{{end}}</span>{{end}}
-      </a>{{end}}
-    </div>
-    {{if .Summary}}<p class="cal-sum">{{range .Summary}}<span>{{.}}</span>{{end}}</p>{{end}}
-  </section>{{end}}
-</div>
-<p class="cal-key"><i class="dot mobility done"></i> Mobility <i class="dot stretch done"></i> Stretch <i class="dot foam done"></i> Foam <span class="ci ride done">Ride</span> <span class="ci run done">Run</span> <span class="ci gym done">Gym</span></p>
+{{if not .IsCurrent}}<p class="center"><a href="/week">Back to this week</a></p>{{end}}
+{{if .Totals}}<p class="totals">{{range .Totals}}<span>{{.}}</span>{{end}}</p>{{end}}
+<ol class="days">
+  {{range .Days}}<li><a class="day{{if .IsToday}} today{{end}}{{if .IsPast}} past{{end}}" href="{{.URL}}">
+    <span class="dl">{{.Label}}</span>
+    <span class="dc">
+      {{range .Acts}}<span class="act{{if .Planned}} plan{{end}}"><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></span>{{end}}
+      {{if .Chips}}<span class="chips">{{range .Chips}}<span class="chip{{if .Done}} on{{end}}{{if .Planned}} planned{{end}}{{if .Missed}} missed{{end}}">{{.Label}}</span>{{end}}</span>{{end}}
+    </span>
+  </a></li>{{end}}
+</ol>
 {{end}}{{end}}

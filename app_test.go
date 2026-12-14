@@ -467,7 +467,7 @@ func TestUsersAreSeparate(t *testing.T) {
 			t.Errorf("ana's exercise leaked into roy's library")
 		}
 	}
-	if body := get(t, roy, "/"); !strings.Contains(body, "Lower body") || strings.Contains(body, "Morning") {
+	if body := get(t, roy, "/"); !strings.Contains(body, "Upper body") || strings.Contains(body, "Morning") {
 		t.Errorf("roy's today page changed")
 	}
 }
@@ -509,8 +509,8 @@ func TestIntervalsSync(t *testing.T) {
 	if !strings.Contains(get(t, h, "/week"), "DROPS Z4 4x5&#39;") {
 		t.Errorf("week page missing the planned ride")
 	}
-	if !strings.Contains(get(t, h, "/week?start=2026-12-06"), "load 221") {
-		t.Errorf("last week's page missing the ride")
+	if body := get(t, h, "/week?start=2026-12-06"); !strings.Contains(body, "Ride 3:21 · load 221") || !strings.Contains(body, "Ride · 3:21") {
+		t.Errorf("last week's page missing the ride and its type:\n%s", body)
 	}
 	if body := get(t, h, "/?date=2026-12-12"); !strings.Contains(body, `href="/activity/i1"`) {
 		t.Errorf("day page doesn't link the ride")
@@ -565,8 +565,19 @@ func TestExtraWorkouts(t *testing.T) {
 			t.Errorf("extra session in the routine")
 		}
 	}
-	if !strings.Contains(body, "Lower body</a>") {
-		t.Errorf("other workouts not offered")
+	if !strings.Contains(body, `href="/extra?date=2026-12-14"`) {
+		t.Errorf("no Log a workout button")
+	}
+	if page := get(t, h, "/extra?date=2026-12-14"); !strings.Contains(page, "Lower body") || !strings.Contains(page, "Foam roller") {
+		t.Errorf("routine workouts not offered:\n%s", page)
+	}
+	// A list from the routine is marked done from that page, back to the day.
+	foam := strconv.FormatInt(sessionNamed(t, app, "Foam roller").ID, 10)
+	if rec := call(t, h, "POST", "/done", url.Values{"date": {"2026-12-14"}, "session": {foam}, "back": {"day"}}); rec.Header().Get("Location") != "/?date=2026-12-14" {
+		t.Errorf("done from the log page: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if page := get(t, h, "/extra?date=2026-12-14"); strings.Contains(page, "Foam roller") {
+		t.Errorf("a list done that day is still offered")
 	}
 	// Another account can't reach it.
 	anaID, _ := createUser(app.db, "ana", "password2")
@@ -599,5 +610,13 @@ func TestProgressMeasures(t *testing.T) {
 	}
 	if load, reps := volumeLoad([]SetRec{{1, 70, 6}, {2, 70, 6}, {3, 70, 5}}); load != 1190 || reps != 17 {
 		t.Errorf("volume: %v %d", load, reps)
+	}
+}
+
+func TestHumanType(t *testing.T) {
+	for in, want := range map[string]string{"VirtualRide": "Virtual ride", "Ride": "Ride", "TrailRun": "Trail run", "": "Activity"} {
+		if got := humanType(in); got != want {
+			t.Errorf("humanType(%q) = %q", in, got)
+		}
 	}
 }

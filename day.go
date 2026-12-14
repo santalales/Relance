@@ -29,12 +29,6 @@ type setsCard struct {
 	Lines              []exLine
 }
 
-type otherLink struct {
-	Label, URL string
-	SessionID  int64 // a session ticked from here
-	Date       string
-}
-
 type dayData struct {
 	Date, Title, Sub string
 	PrevURL, NextURL string
@@ -43,7 +37,6 @@ type dayData struct {
 	Ticks            []tickButton
 	Cards            []setsCard
 	Acts             []actView
-	Others           []otherLink
 }
 
 func (a *App) dayTitle(d, today time.Time) string {
@@ -179,25 +172,6 @@ func (a *App) handleDay(w http.ResponseWriter, r *http.Request) {
 			c.Lines = append(c.Lines, exLine{Name: se.Exercise.Name, Sets: setsText(last)})
 		}
 		data.Cards = append(data.Cards, c)
-	}
-	// Anything else can be logged on this day too.
-	if data.CanLog {
-		src := rt
-		if src == nil {
-			src = act
-		}
-		if src != nil {
-			for _, s := range src.Sessions {
-				if shown[sessionKey(s.Kind, s.Name)] {
-					continue
-				}
-				o := otherLink{Label: s.Name, URL: fmt.Sprintf("/log/%d?date=%s", s.ID, ds)}
-				if !s.LogsSets() {
-					o.URL, o.SessionID, o.Date = "", s.ID, ds
-				}
-				data.Others = append(data.Others, o)
-			}
-		}
 	}
 	acts, err := activitiesBetween(a.db, u, ds, ds)
 	if err != nil {
