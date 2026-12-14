@@ -1,6 +1,6 @@
 {{define "content"}}{{with .Data}}
-<header class="head row"><a class="nav" href="/routine/edit/session/{{.SessionID}}" aria-label="Back">‹</a><h1>Add to {{.SessionName}}</h1><span class="nav"></span></header>
-<form method="post" action="/routine/edit/session/{{.SessionID}}/add" class="stack">
+<header class="head row"><a class="nav" href="{{.Back}}" aria-label="Back">‹</a><h1>Add to {{.SessionName}}</h1><span class="nav"></span></header>
+<form method="post" action="{{.Action}}" class="stack">
   {{if .Gym}}{{range .Groups}}<details class="card grp">
     <summary><span>{{.Label}}</span><span class="muted small">{{len .Exercises}}</span></summary>
     <ul class="checks">{{range .Exercises}}<li><label><input type="checkbox" name="ex" value="{{.ID}}"{{if .InUse}} checked disabled{{end}}> {{.Name}}</label></li>{{end}}</ul>
@@ -10,7 +10,7 @@
 </form>
 {{if .Gym}}<section class="card" id="new">
   <h3>New exercise</h3>
-  <form method="post" action="/routine/edit/session/{{.SessionID}}/new-exercise" class="stack">
+  <form method="post" action="{{.NewAction}}" class="stack">
     <label class="field">Name <input name="name" value="{{.NewName}}" required autocomplete="off"{{if .NewName}} autofocus{{end}}></label>
     <label class="field">Main muscle <select name="muscle">{{range .Muscles}}<option>{{.}}</option>{{end}}</select></label>
     <label class="field">Weight step <select name="step">{{range .Steps}}<option value="{{.}}">{{if eq . "0"}}Bodyweight{{else}}{{.}} kg{{end}}</option>{{end}}</select></label>

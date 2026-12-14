@@ -492,3 +492,52 @@ func TestIntervalsSync(t *testing.T) {
 		t.Errorf("settings should show connected")
 	}
 }
+
+// Workouts outside the plan: a new one with sets, a new ticked one, and a
+// planned workout on another day.
+func TestExtraWorkouts(t *testing.T) {
+	app := testApp(t, at(2026, 12, 14))
+	h := as(t, app, ownerID)
+	get(t, h, "/extra?date=2026-12-14")
+	rec := call(t, h, "POST", "/extra", url.Values{"date": {"2026-12-14"}, "kind": {"gym"}, "mode": {"sets"}, "name": {"Hotel gym"}})
+	loc := rec.Header().Get("Location")
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/extra/") {
+		t.Fatalf("create: %d %s", rec.Code, loc)
+	}
+	get(t, h, loc)
+	var bench int64
+	_ = app.db.QueryRow(`SELECT id FROM exercises WHERE name='Bench Press'`).Scan(&bench)
+	sid := strings.Split(loc, "/")[2]
+	rec = call(t, h, "POST", "/extra/"+sid+"/add?date=2026-12-14", url.Values{"ex": {strconv.FormatInt(bench, 10)}})
+	if rec.Header().Get("Location") != "/log/"+sid+"?date=2026-12-14" {
+		t.Fatalf("add: %s", rec.Header().Get("Location"))
+	}
+	if body := get(t, h, "/log/"+sid+"?date=2026-12-14"); !strings.Contains(body, "Bench Press") || !strings.Contains(body, "Add exercises") {
+		t.Errorf("log form for extra")
+	}
+	b := strconv.FormatInt(bench, 10)
+	call(t, h, "POST", "/log/"+sid, url.Values{"date": {"2026-12-14"}, "w_" + b + "_1": {"60"}, "r_" + b + "_1": {"8"}})
+	call(t, h, "POST", "/extra", url.Values{"date": {"2026-12-14"}, "kind": {"stretch"}, "mode": {"tick"}, "name": {"Evening stretch"}})
+	body := get(t, h, "/?date=2026-12-14")
+	if !strings.Contains(body, "Hotel gym") || !strings.Contains(body, "60 × 8") || !strings.Contains(body, "Evening stretch") {
+		t.Errorf("extras not on the day:\n%s", body)
+	}
+	// The extra never becomes part of the plan.
+	act, _ := activeRoutine(app.db, ownerID)
+	for _, s := range act.Sessions {
+		if s.Name == "Hotel gym" {
+			t.Errorf("extra session in the routine")
+		}
+	}
+	if !strings.Contains(body, "Lower body</a>") {
+		t.Errorf("other workouts not offered")
+	}
+	// Another account can't reach it.
+	anaID, _ := createUser(app.db, "ana", "password2")
+	if rec := call(t, as(t, app, anaID), "GET", "/extra/"+sid+"/add", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("ana opened roy's extra: %d", rec.Code)
+	}
+	if rec := call(t, h, "POST", "/extra", url.Values{"date": {"2026-12-20"}, "kind": {"gym"}, "mode": {"sets"}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("future extra: %d", rec.Code)
+	}
+}

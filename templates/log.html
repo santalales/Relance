@@ -14,6 +14,7 @@
   </fieldset>
   {{else}}<p class="muted">This workout has no exercises.</p>
   {{end}}
+  {{if .AddURL}}<a class="link" href="{{.AddURL}}">Add exercises</a>{{end}}
   <label class="field">Session effort (RPE)
     <select name="rpe"><option value="">—</option>{{range .RPEs}}<option value="{{.}}"{{if eq . $rpe}} selected{{end}}>{{.}}</option>{{end}}</select>
   </label>

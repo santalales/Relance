@@ -40,7 +40,7 @@ var funcs = template.FuncMap{
 	"sub":      func(a, b int) int { return a - b },
 }
 
-var pageNames = []string{"today", "log", "week", "progress", "login", "signup", "routine", "routine_edit", "routine_kind", "routine_session", "pick", "settings"}
+var pageNames = []string{"today", "log", "week", "progress", "login", "signup", "routine", "routine_edit", "routine_kind", "routine_session", "pick", "settings", "extra"}
 
 func mustPages() map[string]*pageTemplate {
 	out := map[string]*pageTemplate{}
@@ -93,6 +93,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /progress", a.handleProgress)
 	mux.HandleFunc("GET /backup.db", a.handleBackup)
 	a.routineEditRoutes(mux)
+	a.extraRoutes(mux)
 	a.settingsRoutes(mux)
 	return securityHeaders(a.requireAuth(mux))
 }
@@ -170,6 +171,7 @@ type logData struct {
 	SessionID   int64
 	Label, Date string
 	Back        string
+	AddURL      string // extra workouts can gain exercises while logging
 	RPE         int
 	Existing    bool
 	Exercises   []logEx
@@ -222,6 +224,9 @@ func (a *App) handleLogForm(w http.ResponseWriter, r *http.Request) {
 	data := logData{SessionID: s.ID, Label: s.Name, Date: date, Back: dayURL(date), Existing: wk != nil, RPEs: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}}
 	if wk != nil {
 		data.RPE = wk.RPE
+	}
+	if s.Extra {
+		data.AddURL = fmt.Sprintf("/extra/%d/add?date=%s", s.ID, date)
 	}
 	for _, se := range s.Exercises {
 		last, lastDate, err := lastSets(a.db, u, se.Exercise.ID, date) // sessions before this date

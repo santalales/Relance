@@ -602,27 +602,13 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/session/{id}/new-exercise", a.editRoutine("session", func(w http.ResponseWriter, r *http.Request, id int64) error {
-		name := strings.TrimSpace(r.FormValue("name"))
-		muscle := r.FormValue("muscle")
-		step, _ := strconv.ParseFloat(r.FormValue("step"), 64)
-		valid := false
-		for _, m := range muscles {
-			valid = valid || m == muscle
+		exID, err := a.newGymExercise(uid(r), r)
+		if err != nil {
+			return err
 		}
-		if name == "" || !valid || step < 0 || step > 20 {
+		if exID == 0 {
 			http.Redirect(w, r, fmt.Sprintf("/routine/edit/session/%d/add", id), http.StatusSeeOther)
 			return nil
-		}
-		var exID int64
-		err := a.db.QueryRow(`SELECT e.id FROM exercises e WHERE e.kind='gym' AND e.name=? COLLATE NOCASE AND `+visibleTo+` ORDER BY e.user_id IS NULL DESC LIMIT 1`, name, uid(r)).Scan(&exID)
-		if errors.Is(err, sql.ErrNoRows) {
-			res, err := a.db.Exec(`INSERT INTO exercises (user_id, name, kind, muscle, step_kg, custom) VALUES (?,?,'gym',?,?,1)`, uid(r), name, muscle, step)
-			if err != nil {
-				return err
-			}
-			exID, _ = res.LastInsertId()
-		} else if err != nil {
-			return err
 		}
 		if err := a.addToSession(uid(r), id, exID); err != nil {
 			return err
@@ -682,6 +668,31 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 	})
 }
 
+// newGymExercise finds or creates the strength exercise named in the form
+// (name, muscle, step). 0 when the form is incomplete.
+func (a *App) newGymExercise(u int64, r *http.Request) (int64, error) {
+	name := strings.TrimSpace(r.FormValue("name"))
+	muscle := r.FormValue("muscle")
+	step, _ := strconv.ParseFloat(r.FormValue("step"), 64)
+	valid := false
+	for _, m := range muscles {
+		valid = valid || m == muscle
+	}
+	if name == "" || !valid || step < 0 || step > 20 {
+		return 0, nil
+	}
+	var exID int64
+	err := a.db.QueryRow(`SELECT e.id FROM exercises e WHERE e.kind='gym' AND e.name=? COLLATE NOCASE AND `+visibleTo+` ORDER BY e.user_id IS NULL DESC LIMIT 1`, name, u).Scan(&exID)
+	if errors.Is(err, sql.ErrNoRows) {
+		res, err := a.db.Exec(`INSERT INTO exercises (user_id, name, kind, muscle, step_kg, custom) VALUES (?,?,'gym',?,?,1)`, u, name, muscle, step)
+		if err != nil {
+			return 0, err
+		}
+		return res.LastInsertId()
+	}
+	return exID, err
+}
+
 // addToSession adds an exercise the user can see, of the session's kind.
 // The caller has checked the session is in the user's draft.
 func (a *App) addToSession(u, sessionID, exID int64) error {
@@ -710,7 +721,7 @@ type pickEx struct {
 }
 
 type pickData struct {
-	SessionID   int64
+	Back, Action, NewAction string
 	SessionName string
 	Gym         bool
 	Groups      []pickGroup
@@ -724,16 +735,28 @@ func (a *App) handlePicker(w http.ResponseWriter, r *http.Request, id int64) err
 	if err != nil {
 		return err
 	}
+	d, err := a.pickFor(uid(r), s)
+	if err != nil {
+		return err
+	}
+	d.Back, d.Action, d.NewAction = sessionPage(id), sessionPage(id)+"/add", sessionPage(id)+"/new-exercise"
+	d.NewName = r.FormValue("new")
+	a.render(w, r, "pick", page{Title: "Add exercises", Tab: "routine", Data: d})
+	return nil
+}
+
+// pickFor lists the library of the session's kind, grouped by main muscle
+// for strength exercises, with what the session already has ticked.
+func (a *App) pickFor(u int64, s *Session) (pickData, error) {
 	inUse := map[int64]bool{}
 	for _, se := range s.Exercises {
 		inUse[se.Exercise.ID] = true
 	}
-	lib, err := libraryExercises(a.db, uid(r), s.Kind)
+	lib, err := libraryExercises(a.db, u, s.Kind)
 	if err != nil {
-		return err
+		return pickData{}, err
 	}
-	d := pickData{SessionID: s.ID, SessionName: s.Name, Gym: s.IsGym(), Muscles: muscles,
-		Steps: []string{"2.5", "2", "1.25", "1", "5", "0"}, NewName: r.FormValue("new")}
+	d := pickData{SessionName: s.Name, Gym: s.IsGym(), Muscles: muscles, Steps: []string{"2.5", "2", "1.25", "1", "5", "0"}}
 	if s.IsGym() {
 		byMuscle := map[string][]pickEx{}
 		for _, e := range lib {
@@ -751,6 +774,5 @@ func (a *App) handlePicker(w http.ResponseWriter, r *http.Request, id int64) err
 		}
 		d.Groups = []pickGroup{g}
 	}
-	a.render(w, r, "pick", page{Title: "Add exercises", Tab: "routine", Data: d})
-	return nil
+	return d, nil
 }
