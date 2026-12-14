@@ -1,0 +1,21 @@
+{{define "content"}}{{with .Data}}{{$sid := .SessionID}}
+<header class="head row"><a class="nav" href="{{.Back}}" aria-label="Back">‹</a><div class="center"><h1>{{.Label}}</h1><span class="muted small">{{.DateLabel}}</span></div><span class="nav"></span></header>
+<form method="post" action="/list/{{.SessionID}}?date={{.Date}}" class="stack">
+  <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>{{/* Enter in a field saves, not the first ✕ */}}
+  <section class="card">
+    {{if .Items}}<ul class="items">{{range .Items}}<li>
+      <input type="hidden" name="ex" value="{{.ID}}">
+      <div class="row"><b>{{.Name}}</b>
+        <button type="submit" class="del" name="op" value="drop:{{.ID}}" formaction="/list/{{$sid}}?date={{$.Data.Date}}#addex" formnovalidate aria-label="Remove {{.Name}}">✕</button></div>
+      <div class="itemrow"><input name="d_{{.ID}}" value="{{.Dose}}" placeholder="Amount, e.g. 3 × 12" class="mini wide" aria-label="{{.Name}}: amount" autocomplete="off"></div>
+    </li>{{end}}</ul>{{else}}<p class="muted">No exercises.</p>{{end}}
+  </section>
+  {{if .Add}}<div class="addrow addex" id="addex">
+    <select name="add" class="mini" aria-label="Exercise to add">{{range .Add}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+    <button class="btn" type="submit" name="op" value="add" formaction="/list/{{.SessionID}}?date={{.Date}}#addex" formnovalidate>Add exercise</button>
+  </div>{{end}}
+  <p class="sub">For this day only; the routine stays as it is.</p>
+  <button class="btn primary" type="submit">Save as done</button>
+  {{if .Existing}}<button class="btn danger" type="submit" name="undo" value="1" formnovalidate data-confirm="Mark as not done?">Not done</button>{{end}}
+</form>
+{{end}}{{end}}

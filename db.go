@@ -224,6 +224,18 @@ ALTER TABLE activities ADD COLUMN calories INTEGER;
 ALTER TABLE activities ADD COLUMN decoupling REAL;     -- aerobic decoupling, percent
 ALTER TABLE activities ADD COLUMN rpe INTEGER;
 `,
+	// 4: a tap-when-done workout logged with changes: the exercises and
+	// amounts done that day. No rows means it was done as planned.
+	`
+CREATE TABLE workout_items (
+  id          INTEGER PRIMARY KEY,
+  workout_id  INTEGER NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
+  exercise_id INTEGER NOT NULL REFERENCES exercises(id),
+  position    INTEGER NOT NULL,
+  dose        TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX workout_items_by_workout ON workout_items(workout_id);
+`,
 }
 
 // ownerID is the account that owns the data from before accounts existed

@@ -686,3 +686,58 @@ func TestLogChangesOnTheFly(t *testing.T) {
 		t.Errorf("logged another user's exercise")
 	}
 }
+
+// A tap-when-done list logged with that day's changes.
+func TestListChanges(t *testing.T) {
+	app := testApp(t, at(2026, 12, 13))
+	h := as(t, app, ownerID)
+	physio := sessionNamed(t, app, "Physio")
+	pid := strconv.FormatInt(physio.ID, 10)
+	path := "/list/" + pid + "?date=2026-12-13"
+	if body := get(t, h, path); !strings.Contains(body, "Crab walk with band") || !strings.Contains(body, `value="3 × 20"`) {
+		t.Fatalf("change page:\n%s", body)
+	}
+	if body := get(t, h, "/"); !strings.Contains(body, `data-change="/list/`+pid+`?date=2026-12-13"`) {
+		t.Errorf("day page has no long-press target")
+	}
+	crab := strconv.FormatInt(physio.Exercises[0].Exercise.ID, 10)
+	bird := ""
+	var v int64
+	_ = app.db.QueryRow(`SELECT id FROM exercises WHERE kind='mobility' AND name='Bird dog'`).Scan(&v)
+	bird = strconv.FormatInt(v, 10)
+	// Add an exercise: the page comes back with it.
+	form := url.Values{"ex": {crab}, "d_" + crab: {"2 × 20"}, "op": {"add"}, "add": {bird}}
+	if body := call(t, h, "POST", path, form).Body.String(); !strings.Contains(body, "Bird dog") || !strings.Contains(body, `value="2 × 20"`) {
+		t.Errorf("add:\n%s", body)
+	}
+	// Save crab walk (changed) and bird dog only.
+	form = url.Values{"ex": {crab, bird}, "d_" + crab: {"2 × 20"}, "d_" + bird: {"3 × 10"}}
+	if rec := call(t, h, "POST", path, form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: %d", rec.Code)
+	}
+	body := get(t, h, "/")
+	if !strings.Contains(body, "1/3 this week") || !strings.Contains(body, "changed") || !strings.Contains(body, "3 × 10") || strings.Contains(body, "Stability-Ball Back Extension</span><span class=\"muted\">3 × 12") {
+		t.Errorf("day page after a changed list:\n%s", body)
+	}
+	if rt, _ := activeRoutine(app.db, ownerID); len(rt.Of("mobility")[0].Exercises) != 4 {
+		t.Errorf("routine changed")
+	}
+	// Untick: the day's changes go with it.
+	call(t, h, "POST", "/done", url.Values{"date": {"2026-12-13"}, "session": {pid}})
+	var n int
+	_ = app.db.QueryRow(`SELECT count(*) FROM workout_items`).Scan(&n)
+	if n != 0 {
+		t.Errorf("items left after untick: %d", n)
+	}
+	// Refused: another user, a gym workout, a future day.
+	ana := as(t, app, mustUser(t, app, "ana"))
+	if rec := call(t, ana, "GET", path, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("ana opened roy's list: %d", rec.Code)
+	}
+	if rec := call(t, h, "GET", "/list/"+strconv.FormatInt(sessionNamed(t, app, "Upper body").ID, 10), nil); rec.Code != http.StatusNotFound {
+		t.Errorf("gym workout as a list: %d", rec.Code)
+	}
+	if rec := call(t, h, "POST", "/list/"+pid+"?date=2026-12-20", url.Values{"ex": {crab}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("future day: %d", rec.Code)
+	}
+}

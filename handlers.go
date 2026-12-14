@@ -16,7 +16,7 @@ import (
 
 // assetVersion busts browser caches when static files change
 // (keep static/sw.js in step).
-const assetVersion = "7"
+const assetVersion = "8"
 
 type page struct {
 	Title string
@@ -38,7 +38,7 @@ var funcs = template.FuncMap{
 	"sub":      func(a, b int) int { return a - b },
 }
 
-var pageNames = []string{"today", "log", "week", "progress", "login", "signup", "routine", "routine_edit", "routine_kind", "routine_session", "pick", "settings", "extra", "activity"}
+var pageNames = []string{"today", "log", "week", "progress", "login", "signup", "routine", "routine_edit", "routine_kind", "routine_session", "pick", "settings", "extra", "activity", "list"}
 
 func mustPages() map[string]*pageTemplate {
 	out := map[string]*pageTemplate{}
@@ -87,6 +87,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /done", a.handleDone)
 	mux.HandleFunc("GET /log/{id}", a.handleLogForm)
 	mux.HandleFunc("POST /log/{id}", a.handleLogSave)
+	mux.HandleFunc("GET /list/{id}", a.handleListForm)
+	mux.HandleFunc("POST /list/{id}", a.handleListSave)
 	mux.HandleFunc("GET /week", a.handleWeek)
 	mux.HandleFunc("GET /activity/{id}", a.handleActivity)
 	mux.HandleFunc("GET /progress", a.handleProgress)

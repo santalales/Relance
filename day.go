@@ -15,7 +15,9 @@ type tickButton struct {
 	Done, Planned bool
 	CanTick       bool
 	Count, Target int
-	Items         []SessionExercise
+	Items         []exLine // that day's list if it was changed, else the plan
+	ChangeURL     string
+	Changed       bool // done with changes to the plan
 }
 
 type exLine struct {
@@ -120,8 +122,17 @@ func (a *App) handleDay(w http.ResponseWriter, r *http.Request) {
 			if done {
 				sid = wk.SessionID
 			}
+			items, changedList := planLines(s.Exercises), false
+			if done {
+				if changed, err := workoutItems(a.db, wk.ID); err != nil {
+					a.fail(w, err)
+					return
+				} else if changed != nil {
+					items, changedList = changed, true
+				}
+			}
 			data.Ticks = append(data.Ticks, tickButton{SessionID: sid, Label: s.Name, Date: ds, Done: done, CanTick: data.CanLog,
-				Planned: s.PlannedOn(int(d.Weekday())), Count: counts[key], Target: s.Target(), Items: s.Exercises})
+				Planned: s.PlannedOn(int(d.Weekday())), Count: counts[key], Target: s.Target(), Items: items, ChangeURL: listURL(sid, ds), Changed: changedList})
 			shown[key] = true
 		}
 	}
@@ -133,8 +144,19 @@ func (a *App) handleDay(w http.ResponseWriter, r *http.Request) {
 		}
 		shown[key] = true
 		if wk.Mode == "tick" {
+			items, err := workoutItems(a.db, wk.ID)
+			if err != nil {
+				a.fail(w, err)
+				return
+			}
+			changedList := items != nil
+			if items == nil { // done as planned: that session's own list
+				if ss, err := sessionByID(a.db, u, wk.SessionID); err == nil {
+					items = planLines(ss.Exercises)
+				}
+			}
 			data.Ticks = append(data.Ticks, tickButton{SessionID: wk.SessionID, Label: wk.SessionName, Date: ds, Done: true, CanTick: data.CanLog,
-				Count: counts[key]})
+				Count: counts[key], Items: items, ChangeURL: listURL(wk.SessionID, ds), Changed: changedList})
 			continue
 		}
 		lines, err := workoutLines(a.db, wk.ID)

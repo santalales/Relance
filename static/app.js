@@ -1,10 +1,30 @@
 // Small progressive enhancement. Every page works without it except the
 // one-tap recovery ticks and background saving in the routine editor.
 (() => {
+  // Done buttons: a tap marks done as planned; a long press (or a
+  // right-click) opens the page to log that day's changes.
+  let held = null, timer = 0;
+  const change = (btn) => { held = btn; location.href = btn.dataset.change; };
+  document.addEventListener("pointerdown", (ev) => {
+    const btn = ev.target.closest("[data-change]");
+    if (!btn || btn.disabled || ev.button !== 0) return;
+    held = null;
+    timer = setTimeout(() => { if (navigator.vibrate) navigator.vibrate(15); change(btn); }, 500);
+  });
+  for (const t of ["pointerup", "pointercancel", "pointerleave"]) document.addEventListener(t, () => clearTimeout(timer));
+  document.addEventListener("contextmenu", (ev) => {
+    const btn = ev.target.closest("[data-change]");
+    if (!btn || btn.disabled) return;
+    ev.preventDefault();
+    clearTimeout(timer);
+    change(btn);
+  });
+
   // Recovery ticks: flip at once, save in the background, undo on failure.
   document.addEventListener("click", async (ev) => {
     const btn = ev.target.closest("[data-session]");
     if (!btn || btn.disabled) return;
+    if (held === btn) { held = null; ev.preventDefault(); return; } // that was a long press
     const on = btn.getAttribute("aria-pressed") !== "true";
     const set = (v) => {
       btn.classList.toggle("on", v);
