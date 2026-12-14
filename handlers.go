@@ -85,7 +85,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/signup", a.handleSignup)
 	mux.HandleFunc("POST /logout", a.handleLogout)
 
-	mux.HandleFunc("GET /{$}", a.handleToday)
+	mux.HandleFunc("GET /{$}", a.handleDay)
 	mux.HandleFunc("POST /done", a.handleDone)
 	mux.HandleFunc("GET /log/{id}", a.handleLogForm)
 	mux.HandleFunc("POST /log/{id}", a.handleLogSave)
@@ -129,112 +129,7 @@ func (a *App) weekCounts(u int64, d time.Time) (map[string]int, error) {
 	return out, nil
 }
 
-// --- Today ---
-
-type tickButton struct {
-	SessionID     int64
-	Label, Date   string
-	Done, Planned bool
-	Count, Target int
-	Items         []SessionExercise
-}
-
-type exRow struct {
-	Name, Last, Next, Why string
-}
-
-type nextView struct {
-	Label, When, URL string
-	Overdue          bool
-	Rows             []exRow
-}
-
-type todayData struct {
-	DateLabel string
-	Ticks     []tickButton
-	Acts      []actView
-	Next      *nextView
-	NoRoutine bool
-}
-
-func whenLabel(d, today time.Time) string {
-	if d.IsZero() {
-		return "This week"
-	}
-	switch int(d.Sub(today).Hours() / 24) {
-	case 0:
-		return "Today"
-	case 1:
-		return "Tomorrow"
-	}
-	return d.Format("Mon 2 Jan")
-}
-
-func (a *App) handleToday(w http.ResponseWriter, r *http.Request) {
-	u := uid(r)
-	today := a.today()
-	ds := today.Format(dateFmt)
-	act, err := activeRoutine(a.db, u)
-	if err != nil {
-		a.fail(w, err)
-		return
-	}
-	data := todayData{DateLabel: today.Format("Monday 2 January"), NoRoutine: act == nil}
-	if act != nil {
-		doneToday, err := workoutsBetween(a.db, u, ds, ds)
-		if err != nil {
-			a.fail(w, err)
-			return
-		}
-		isDone := map[int64]bool{}
-		for _, wk := range doneToday[ds] {
-			isDone[wk.SessionID] = true
-		}
-		counts, err := a.weekCounts(u, today)
-		if err != nil {
-			a.fail(w, err)
-			return
-		}
-		for _, s := range act.Sessions {
-			if s.IsGym() {
-				continue
-			}
-			data.Ticks = append(data.Ticks, tickButton{SessionID: s.ID, Label: s.Name, Date: ds, Done: isDone[s.ID],
-				Planned: s.PlannedOn(int(today.Weekday())), Count: counts[sessionKey(s.Kind, s.Name)], Target: s.Target(), Items: s.Exercises})
-		}
-		ng, err := nextGym(a.db, u, act, today)
-		if err != nil {
-			a.fail(w, err)
-			return
-		}
-		if ng != nil {
-			nv := &nextView{Label: ng.Session.Name, When: whenLabel(ng.Date, today), Overdue: ng.Overdue,
-				URL: fmt.Sprintf("/log/%d?date=%s", ng.Session.ID, ds)}
-			if ng.Overdue {
-				nv.When = "Missed earlier this week"
-			}
-			for _, se := range ng.Session.Exercises {
-				last, _, err := lastSets(a.db, u, se.Exercise.ID, "")
-				if err != nil {
-					a.fail(w, err)
-					return
-				}
-				t := nextTarget(se, last)
-				nv.Rows = append(nv.Rows, exRow{Name: se.Exercise.Name, Last: setsText(last), Next: fmt.Sprintf("%s · %d sets", targetText(t), t.Sets), Why: t.Why})
-			}
-			data.Next = nv
-		}
-	}
-	acts, err := activitiesBetween(a.db, u, ds, ds)
-	if err != nil {
-		a.fail(w, err)
-		return
-	}
-	data.Acts = actViews(acts[ds])
-	a.render(w, r, "today", page{Title: "Today", Tab: "today", Data: data})
-}
-
-// handleDone ticks a mobility, stretch or foam-roller routine for a date.
+// handleDone ticks a session logged by a tap (mobility, stretch...) for a date.
 func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
 	date := r.FormValue("date")
 	sid, err := strconv.ParseInt(r.FormValue("session"), 10, 64)
@@ -244,8 +139,8 @@ func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := uid(r)
-	var kind string
-	if a.db.QueryRow(`SELECT s.kind FROM sessions s JOIN routines rt ON rt.id = s.routine_id WHERE s.id=? AND rt.user_id=?`, sid, u).Scan(&kind) != nil || kind == "gym" {
+	var mode string
+	if a.db.QueryRow(`SELECT s.mode FROM sessions s JOIN routines rt ON rt.id = s.routine_id WHERE s.id=? AND rt.user_id=?`, sid, u).Scan(&mode) != nil || mode != "tick" {
 		http.Error(w, "unknown session", http.StatusBadRequest)
 		return
 	}
@@ -266,14 +161,15 @@ type logSet struct {
 }
 
 type logEx struct {
-	ID                    int64
-	Name, Last, Next, Why string
-	Sets                  []logSet
+	ID         int64
+	Name, Last string
+	Sets       []logSet
 }
 
 type logData struct {
 	SessionID   int64
 	Label, Date string
+	Back        string
 	RPE         int
 	Existing    bool
 	Exercises   []logEx
@@ -289,6 +185,8 @@ func (a *App) dateParam(r *http.Request) string {
 	return a.today().Format(dateFmt)
 }
 
+func dayURL(date string) string { return "/?date=" + date }
+
 func (a *App) sessionParam(w http.ResponseWriter, r *http.Request) (*Session, bool) {
 	id, ok := pathID(r)
 	if !ok {
@@ -296,7 +194,7 @@ func (a *App) sessionParam(w http.ResponseWriter, r *http.Request) (*Session, bo
 		return nil, false
 	}
 	s, err := sessionByID(a.db, uid(r), id)
-	if err == sql.ErrNoRows || (err == nil && !s.IsGym()) {
+	if err == sql.ErrNoRows || (err == nil && !s.LogsSets()) {
 		http.NotFound(w, r)
 		return nil, false
 	}
@@ -307,6 +205,8 @@ func (a *App) sessionParam(w http.ResponseWriter, r *http.Request) (*Session, bo
 	return s, true
 }
 
+// handleLogForm shows a session's exercises to fill in set by set. A new
+// log starts from what was done last time; nothing is suggested.
 func (a *App) handleLogForm(w http.ResponseWriter, r *http.Request) {
 	s, ok := a.sessionParam(w, r)
 	if !ok {
@@ -319,7 +219,7 @@ func (a *App) handleLogForm(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	data := logData{SessionID: s.ID, Label: s.Name, Date: date, Existing: wk != nil, RPEs: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}}
+	data := logData{SessionID: s.ID, Label: s.Name, Date: date, Back: dayURL(date), Existing: wk != nil, RPEs: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}}
 	if wk != nil {
 		data.RPE = wk.RPE
 	}
@@ -334,20 +234,20 @@ func (a *App) handleLogForm(w http.ResponseWriter, r *http.Request) {
 			d, _ := time.ParseInLocation(dateFmt, lastDate, a.loc)
 			le.Last = setsText(last) + " · " + d.Format("2 Jan")
 		}
-		t := nextTarget(se, last)
-		le.Next, le.Why = targetText(t), t.Why
 		if wk != nil {
 			for _, st := range logged[se.Exercise.ID] {
 				le.Sets = append(le.Sets, logSet{No: st.No, Kg: kg(st.Kg), Reps: strconv.Itoa(st.Reps)})
 			}
 		}
-		for i := len(le.Sets); i < t.Sets; i++ {
+		n := max(se.Sets, len(last), 1)
+		for i := len(le.Sets); i < n; i++ {
 			st := logSet{No: i + 1}
-			if wk == nil {
-				if t.Known {
-					st.Kg = kg(t.Kg)
+			if wk == nil && len(last) > 0 {
+				p := last[min(i, len(last)-1)]
+				if p.Kg > 0 {
+					st.Kg = kg(p.Kg)
 				}
-				st.Reps = strconv.Itoa(t.Reps)
+				st.Reps = strconv.Itoa(p.Reps)
 			}
 			le.Sets = append(le.Sets, st)
 		}
@@ -371,13 +271,13 @@ func (a *App) handleLogSave(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, err)
 			return
 		}
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, dayURL(date), http.StatusSeeOther)
 		return
 	}
 	sets := map[int64][]SetRec{}
 	for _, se := range s.Exercises {
 		id := se.Exercise.ID
-		for n := 1; n <= 10; n++ {
+		for n := 1; n <= 12; n++ {
 			reps, err := strconv.Atoi(strings.TrimSpace(r.FormValue(fmt.Sprintf("r_%d_%d", id, n))))
 			if err != nil || reps <= 0 {
 				continue
@@ -392,7 +292,7 @@ func (a *App) handleLogSave(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, dayURL(date), http.StatusSeeOther)
 }
 
 // --- Week ---
@@ -404,8 +304,8 @@ type chip struct {
 }
 
 type actView struct {
-	Name, Detail string
-	Planned      bool
+	Name, Detail, URL string
+	Planned           bool
 }
 
 type dayView struct {

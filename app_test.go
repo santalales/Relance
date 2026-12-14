@@ -92,56 +92,54 @@ func sessionNamed(t *testing.T, app *App, name string) Session {
 	return Session{}
 }
 
-func TestNextTarget(t *testing.T) {
-	fs := SessionExercise{Exercise: Exercise{Name: "Front Squat", StepKg: 2.5}, Sets: 3, Reps: 6, MaxKg: 80}
-	calf := SessionExercise{Exercise: Exercise{Name: "Calf Raise", StepKg: 2.5}, Sets: 3, Reps: 15}
-	row := SessionExercise{Exercise: Exercise{Name: "Row", StepKg: 2.5}, Sets: 3, Reps: 8}
-	pull := SessionExercise{Exercise: Exercise{Name: "Pull-up", StepKg: 2.5}, Sets: 3, Reps: 8}
-	cases := []struct {
-		name string
-		se   SessionExercise
-		last []SetRec
-		want string
-	}{
-		{"builds reps to the target", fs, []SetRec{{1, 70, 5}, {2, 70, 5}, {3, 70, 5}}, "70 × 6"},
-		{"steps up at the target", fs, []SetRec{{1, 70, 6}, {2, 70, 6}, {3, 70, 6}}, "72.5 × 6"},
-		{"respects the cap", fs, []SetRec{{1, 80, 6}, {2, 80, 6}, {3, 80, 6}}, "80 × 6"},
-		{"all sets hit: add weight", calf, []SetRec{{1, 65, 15}, {2, 65, 15}, {3, 65, 15}}, "67.5 × 15"},
-		{"mixed weights: match the top", row, []SetRec{{1, 50, 10}, {2, 60, 8}, {3, 52.5, 10}}, "60 × 8"},
-		{"bodyweight adds a rep", pull, []SetRec{{1, 0, 8}, {2, 0, 8}, {3, 0, 8}}, "BW × 9"},
-		{"fewer sets than planned: repeat", calf, []SetRec{{1, 65, 15}, {2, 65, 15}}, "65 × 15"},
-	}
-	for _, c := range cases {
-		if got := targetText(nextTarget(c.se, c.last)); got != c.want {
-			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
-		}
-	}
-}
-
-func TestNextGym(t *testing.T) {
-	// Sunday 13 Dec: upper body was logged today, so next is Tuesday's lower body.
-	app := testApp(t, at(2026, 12, 13))
+func dueNames(t *testing.T, app *App, d time.Time) string {
+	t.Helper()
 	act, _ := activeRoutine(app.db, ownerID)
-	ng, err := nextGym(app.db, ownerID, act, app.today())
+	due, err := dueSets(app.db, ownerID, act, d, app.today())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ng == nil || ng.Session.Name != "Lower body" || ng.Date.Format(dateFmt) != "2026-12-15" || ng.Overdue {
-		t.Fatalf("got %+v, want Lower body on 2026-12-15", ng)
+	var names []string
+	for _, s := range due {
+		names = append(names, s.Name)
+	}
+	return strings.Join(names, ",")
+}
+
+func TestDueSets(t *testing.T) {
+	// Sunday 13 Dec: upper body is planned today; Tuesday's lower body isn't shown yet.
+	app := testApp(t, at(2026, 12, 13))
+	if got := dueNames(t, app, app.today()); got != "Upper body" {
+		t.Fatalf("today: got %q", got)
+	}
+	if got := dueNames(t, app, at(2026, 12, 15)); got != "Lower body" {
+		t.Fatalf("Tuesday: got %q", got)
+	}
+	if got := dueNames(t, app, at(2026, 12, 14)); got != "" {
+		t.Fatalf("Monday: got %q", got)
 	}
 	// Wednesday 16 Dec with Tuesday's session not logged: it shows as missed, today.
 	app.now = func() time.Time { return at(2026, 12, 16) }
-	ng, _ = nextGym(app.db, ownerID, act, app.today())
-	if ng == nil || ng.Session.Name != "Lower body" || !ng.Overdue {
-		t.Fatalf("got %+v, want overdue Lower body", ng)
+	if got := dueNames(t, app, app.today()); got != "Lower body" {
+		t.Fatalf("Wednesday: got %q", got)
 	}
 }
 
 func TestPagesAndLogging(t *testing.T) {
 	app := testApp(t, at(2026, 12, 13))
 	h := as(t, app, ownerID)
-	if body := get(t, h, "/"); !strings.Contains(body, "Lower body") || !strings.Contains(body, "70 × 6 · 3 sets") || !strings.Contains(body, "0/3 this week") || !strings.Contains(body, "Crab walk with band") {
+	body := get(t, h, "/")
+	if !strings.Contains(body, "Upper body") || !strings.Contains(body, "0/3 this week") || !strings.Contains(body, "Crab walk with band") {
 		t.Errorf("today page:\n%s", body)
+	}
+	if strings.Contains(body, "Lower body</h2>") {
+		t.Errorf("today shows Tuesday's workout")
+	}
+	if strings.Contains(body, "+2.5 kg") || strings.Contains(body, "Aim for") {
+		t.Errorf("today page still coaches")
+	}
+	if body := get(t, h, "/?date=2026-12-15"); !strings.Contains(body, "Lower body</h2>") || !strings.Contains(body, "Planned") {
+		t.Errorf("Tuesday's page:\n%s", body)
 	}
 	if body := get(t, h, "/week"); !strings.Contains(body, "Gym 1/2") || !strings.Contains(body, "Mobility 0/3") {
 		t.Errorf("week page totals missing:\n%s", body)
@@ -187,10 +185,12 @@ func TestPagesAndLogging(t *testing.T) {
 	if rec := call(t, h, "POST", "/log/"+strconv.FormatInt(lower.ID, 10), form); rec.Code != http.StatusSeeOther {
 		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
 	}
-	act, _ := activeRoutine(app.db, ownerID)
-	ng, _ := nextGym(app.db, ownerID, act, app.today())
-	if ng == nil || ng.Session.Name != "Upper body" || ng.Date.Format(dateFmt) != "2026-12-20" {
-		t.Errorf("after logging lower: got %+v", ng)
+	if body := get(t, h, "/?date=2026-12-15"); !strings.Contains(body, "70 × 6/6/6") || !strings.Contains(body, ">Done<") {
+		t.Errorf("logged workout not on its day")
+	}
+	app.now = func() time.Time { return at(2026, 12, 16) }
+	if got := dueNames(t, app, app.today()); got != "" {
+		t.Errorf("after logging lower: got %q", got)
 	}
 }
 
@@ -285,15 +285,8 @@ func TestRoutineVersioning(t *testing.T) {
 	if body := get(t, h, "/week?start=2026-12-06"); !strings.Contains(body, "Lower body") {
 		t.Errorf("old week lost its session")
 	}
-	// Front squat history carries over to the new routine's target.
-	var fs SessionExercise
-	for _, se := range legs.Exercises {
-		if se.Exercise.Name == "Front Squat" {
-			fs = se
-		}
-	}
-	last, _, _ := lastSets(app.db, ownerID, fs.Exercise.ID, "")
-	if targetText(nextTarget(fs, last)) != "70 × 6" {
+	// Front squat history carries over to the new routine's log form.
+	if body := get(t, h, "/log/"+strconv.FormatInt(legs.ID, 10)+"?date=2026-12-22"); !strings.Contains(body, `value="70"`) {
 		t.Errorf("history lost across routines")
 	}
 	if body := get(t, h, "/routine"); !strings.Contains(body, "Previous routines") {

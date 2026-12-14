@@ -1,33 +1,40 @@
 {{define "content"}}{{with .Data}}
-<header class="head"><h1>{{.DateLabel}}</h1></header>
+<header class="head row" data-swipe>
+  <a class="nav" href="{{.PrevURL}}" aria-label="Previous day" data-prev>‹</a>
+  <div class="center"><h1>{{.Title}}</h1>{{if .Sub}}<span class="muted small">{{.Sub}}</span>{{end}}</div>
+  <a class="nav" href="{{.NextURL}}" aria-label="Next day" data-next>›</a>
+</header>
+{{if not .IsToday}}<p class="center"><a href="/">Back to today</a></p>{{end}}
 
 {{if .NoRoutine}}<section class="card"><p>No routine yet.</p><a class="btn primary" href="/routine">Create your routine</a></section>{{end}}
 
-{{if .Ticks}}<section class="rtogs" aria-label="Done today">
-  {{range .Ticks}}<button type="button" class="rtog{{if .Done}} on{{end}}" data-date="{{.Date}}" data-session="{{.SessionID}}" aria-pressed="{{if .Done}}true{{else}}false{{end}}">
+{{if .Acts}}<section class="card">
+  {{range .Acts}}<a class="act{{if .Planned}} plan{{end}}"{{if .URL}} href="{{.URL}}"{{end}}><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></a>{{end}}
+</section>{{end}}
+
+{{range .Cards}}<section class="card{{if .Done}} done{{end}}">
+  <div class="row"><h2>{{.Label}}</h2><span class="{{if .Done}}ok{{else if .Warn}}warn{{else}}muted{{end}}">{{.Status}}</span></div>
+  {{if .Lines}}<ul class="plain">{{range .Lines}}<li><span>{{.Name}}</span><span class="muted">{{.Sets}}</span></li>{{end}}</ul>{{end}}
+  {{if .URL}}<a class="btn{{if not .Done}} primary{{end}}" href="{{.URL}}">{{if .Done}}Edit{{else}}Log{{end}}</a>{{end}}
+</section>{{end}}
+
+{{if .Ticks}}<section class="rtogs" aria-label="Done this day">
+  {{range .Ticks}}<button type="button" class="rtog{{if .Done}} on{{end}}"{{if .CanTick}} data-date="{{.Date}}" data-session="{{.SessionID}}"{{else}} disabled{{end}} aria-pressed="{{if .Done}}true{{else}}false{{end}}">
     <span class="tick" aria-hidden="true"></span>
     <span class="hl">{{.Label}}</span>
-    <span class="tag">{{.Count}}/{{.Target}} this week{{if .Planned}} · today{{end}}</span>
+    <span class="tag">{{if .Target}}{{.Count}}/{{.Target}} this week{{if .Planned}} · planned{{end}}{{else}}extra{{end}}</span>
   </button>{{end}}
 </section>
-<details class="card lists"><summary>Exercise lists</summary>
+{{$items := false}}{{range .Ticks}}{{if .Items}}{{$items = true}}{{end}}{{end}}
+{{if $items}}<details class="card lists"><summary>Exercise lists</summary>
   {{range .Ticks}}{{if .Items}}<div class="list-block"><h3>{{.Label}}</h3>
     <ul class="plain">{{range .Items}}<li><span>{{.Exercise.Name}}</span><span class="muted">{{.Dose}}</span></li>{{end}}</ul></div>{{end}}{{end}}
+</details>{{end}}{{end}}
+
+{{if .CanLog}}<details class="card lists"><summary>Log another workout</summary>
+  <ul class="plain links">
+    {{range .Others}}<li>{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}<button type="button" class="linkbtn" data-reload data-date="{{.Date}}" data-session="{{.SessionID}}" aria-pressed="false">{{.Label}}</button>{{end}}</li>{{end}}
+    <li><a href="/extra?date={{.Date}}">New workout…</a></li>
+  </ul>
 </details>{{end}}
-
-{{if .Acts}}<section class="card">
-  {{range .Acts}}<div class="act{{if .Planned}} plan{{end}}"><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></div>{{end}}
-</section>{{end}}
-
-{{with .Next}}<section class="card">
-  <div class="row"><h2>{{.Label}}</h2><span class="{{if .Overdue}}warn{{else}}muted{{end}}">{{.When}}</span></div>
-  {{if .Rows}}<table class="ex">
-    <thead><tr><th>Exercise</th><th>Next</th></tr></thead>
-    <tbody>{{range .Rows}}<tr>
-      <td>{{.Name}}<span class="sub">Last: {{.Last}}</span></td>
-      <td class="next">{{.Next}}<span class="sub">{{.Why}}</span></td>
-    </tr>{{end}}</tbody>
-  </table>{{else}}<p class="muted">No exercises in this session yet.</p>{{end}}
-  <a class="btn primary" href="{{.URL}}">Log this session</a>
-</section>{{end}}
 {{end}}{{end}}

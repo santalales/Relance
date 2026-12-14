@@ -18,12 +18,31 @@
       const res = await fetch("/done", { method: "POST", body, credentials: "same-origin" });
       if (!res.ok) throw new Error(res.status);
       set((await res.json()).on);
+      if (btn.dataset.reload !== undefined) location.reload();
     } catch {
       set(!on);
     } finally {
       btn.classList.remove("pending");
     }
   });
+
+  // Day pages: swipe left or right for the next or previous day.
+  const swipe = document.querySelector("[data-swipe]");
+  if (swipe) {
+    let x0 = null, y0 = 0;
+    document.addEventListener("touchstart", (ev) => {
+      if (ev.touches.length !== 1 || ev.target.closest("input, select, textarea")) return;
+      x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY;
+    }, { passive: true });
+    document.addEventListener("touchend", (ev) => {
+      if (x0 === null) return;
+      const dx = ev.changedTouches[0].clientX - x0, dy = ev.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+      const link = swipe.querySelector(dx < 0 ? "[data-next]" : "[data-prev]");
+      if (link) location.href = link.href;
+    }, { passive: true });
+  }
 
   // Confirm destructive buttons.
   document.addEventListener("click", (ev) => {

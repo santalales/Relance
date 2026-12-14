@@ -330,6 +330,8 @@ type Workout struct {
 	SessionID   int64
 	SessionName string
 	Kind        string
+	Mode        string
+	Extra       bool
 	RPE         int
 }
 
@@ -404,7 +406,7 @@ func saveWorkout(db *sql.DB, uid int64, date string, sessionID int64, rpe int, s
 
 // workoutsBetween returns the workouts logged from..to inclusive, by date.
 func workoutsBetween(db *sql.DB, uid int64, from, to string) (map[string][]Workout, error) {
-	rows, err := db.Query(`SELECT w.id, w.date, w.session_id, s.name, s.kind, coalesce(w.rpe,0) FROM workouts w JOIN sessions s ON s.id = w.session_id
+	rows, err := db.Query(`SELECT w.id, w.date, w.session_id, s.name, s.kind, s.mode, s.extra, coalesce(w.rpe,0) FROM workouts w JOIN sessions s ON s.id = w.session_id
 		WHERE w.user_id = ? AND w.date BETWEEN ? AND ? ORDER BY w.date, s.position`, uid, from, to)
 	if err != nil {
 		return nil, err
@@ -413,7 +415,7 @@ func workoutsBetween(db *sql.DB, uid int64, from, to string) (map[string][]Worko
 	out := map[string][]Workout{}
 	for rows.Next() {
 		var w Workout
-		if err := rows.Scan(&w.ID, &w.Date, &w.SessionID, &w.SessionName, &w.Kind, &w.RPE); err != nil {
+		if err := rows.Scan(&w.ID, &w.Date, &w.SessionID, &w.SessionName, &w.Kind, &w.Mode, &w.Extra, &w.RPE); err != nil {
 			return nil, err
 		}
 		out[w.Date] = append(out[w.Date], w)
