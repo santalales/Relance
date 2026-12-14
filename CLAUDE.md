@@ -27,6 +27,9 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 - Bump `assetVersion` in handlers.go (and the list in static/sw.js) when CSS/JS/icons change.
 - Weeks run Sunday to Saturday. Dates are stored as `YYYY-MM-DD` strings in local time.
 
+## Git
+- Branch names are short and say what the work is (e.g. `day-page-cards`), never generated ones. Merge into `main` only when Roy says so, then delete the branch (local and on GitHub).
+
 ## Commands
 - `go run .` — run locally on :8080; the first visit creates the first account (no code needed while `SIGNUP_CODE` is empty).
 - `go test ./...` — tests (due workouts, pages, extras, routine versions, progress measures, auth); `DEMO_DB=path go test -run DemoDB` writes a database with sample data to look at.
