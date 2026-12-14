@@ -36,6 +36,7 @@ type dayData struct {
 	Date, Title, Sub string
 	PrevURL, NextURL string
 	IsToday, CanLog  bool
+	IsPast           bool
 	NoRoutine        bool
 	HasTodo, HasDone bool // anything left, anything done (to split the page)
 	Ticks            []tickButton
@@ -75,7 +76,7 @@ func (a *App) handleDay(w http.ResponseWriter, r *http.Request) {
 	}
 	ds := d.Format(dateFmt)
 	data := dayData{
-		Date: ds, Title: a.dayTitle(d, today), IsToday: d.Equal(today), CanLog: !d.After(today),
+		Date: ds, Title: a.dayTitle(d, today), IsToday: d.Equal(today), IsPast: d.Before(today), CanLog: true,
 		PrevURL: dayURL(d.AddDate(0, 0, -1).Format(dateFmt)), NextURL: dayURL(d.AddDate(0, 0, 1).Format(dateFmt)),
 	}
 	if data.Title != d.Format("Monday 2 Jan") {

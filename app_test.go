@@ -168,8 +168,16 @@ func TestPagesAndLogging(t *testing.T) {
 	if got := strings.TrimSpace(call(t, h, "POST", "/done", f).Body.String()); got != `{"on":false}` {
 		t.Errorf("untick: %s", got)
 	}
-	if rec := call(t, h, "POST", "/done", url.Values{"date": {"2026-12-20"}, "session": {physio}}); rec.Code != http.StatusBadRequest {
-		t.Errorf("future tick: %d", rec.Code)
+	// Any day can be logged, later days too.
+	if got := strings.TrimSpace(call(t, h, "POST", "/done", url.Values{"date": {"2026-12-20"}, "session": {physio}}).Body.String()); got != `{"on":true}` {
+		t.Errorf("future tick: %s", got)
+	}
+	if body := get(t, h, "/?date=2026-12-20"); !strings.Contains(body, `href="/extra?date=2026-12-20"`) || !strings.Contains(body, `data-date="2026-12-20"`) {
+		t.Errorf("a later day can't be logged")
+	}
+	call(t, h, "POST", "/done", url.Values{"date": {"2026-12-20"}, "session": {physio}})
+	if rec := call(t, h, "POST", "/done", url.Values{"date": {"not-a-date"}, "session": {physio}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("bad date: %d", rec.Code)
 	}
 	if rec := call(t, h, "POST", "/done", url.Values{"date": {"2026-12-13"}, "session": {strconv.FormatInt(sessionNamed(t, app, "Upper body").ID, 10)}}); rec.Code != http.StatusBadRequest {
 		t.Errorf("gym tick: %d", rec.Code)
@@ -590,8 +598,8 @@ func TestExtraWorkouts(t *testing.T) {
 	if rec := call(t, as(t, app, anaID), "GET", "/extra/"+sid+"/add", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("ana opened roy's extra: %d", rec.Code)
 	}
-	if rec := call(t, h, "POST", "/extra", url.Values{"date": {"2026-12-20"}, "kind": {"gym"}, "mode": {"sets"}}); rec.Code != http.StatusBadRequest {
-		t.Errorf("future extra: %d", rec.Code)
+	if rec := call(t, h, "POST", "/extra", url.Values{"date": {"2026-12-20"}, "kind": {"gym"}, "mode": {"sets"}}); rec.Code != http.StatusSeeOther {
+		t.Errorf("later-day extra: %d", rec.Code)
 	}
 }
 
@@ -737,8 +745,8 @@ func TestListChanges(t *testing.T) {
 	if rec := call(t, h, "GET", "/list/"+strconv.FormatInt(sessionNamed(t, app, "Upper body").ID, 10), nil); rec.Code != http.StatusNotFound {
 		t.Errorf("gym workout as a list: %d", rec.Code)
 	}
-	if rec := call(t, h, "POST", "/list/"+pid+"?date=2026-12-20", url.Values{"ex": {crab}}); rec.Code != http.StatusBadRequest {
-		t.Errorf("future day: %d", rec.Code)
+	if rec := call(t, h, "POST", "/list/"+pid+"?date=2026-12-20", url.Values{"ex": {crab}}); rec.Code != http.StatusSeeOther {
+		t.Errorf("later day: %d", rec.Code)
 	}
 }
 

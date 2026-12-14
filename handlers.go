@@ -149,7 +149,7 @@ func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
 	date := r.FormValue("date")
 	sid, err := strconv.ParseInt(r.FormValue("session"), 10, 64)
 	d, derr := time.ParseInLocation(dateFmt, date, a.loc)
-	if err != nil || derr != nil || d.After(a.today()) {
+	if err != nil || derr != nil || d.IsZero() {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}

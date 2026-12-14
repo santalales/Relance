@@ -11,7 +11,7 @@
 {{/* What is left comes first; on a wide screen it is the left column, what was done the right. */}}
 <div class="cols">
 <section class="col" aria-label="To do">
-  {{if and .HasTodo .HasDone}}<h3 class="sect">{{if .CanLog}}{{if .IsToday}}To do{{else}}Not done{{end}}{{else}}Planned{{end}}</h3>{{end}}
+  {{if and .HasTodo .HasDone}}<h3 class="sect">{{if .IsPast}}Not done{{else}}To do{{end}}</h3>{{end}}
   {{$todoActs := false}}{{range .Acts}}{{if .Planned}}{{$todoActs = true}}{{end}}{{end}}
   {{if $todoActs}}<section class="card">{{range .Acts}}{{if .Planned}}{{template "act" .}}{{end}}{{end}}</section>{{end}}
   {{range .Cards}}{{if not .Done}}{{template "setscard" .}}{{end}}{{end}}

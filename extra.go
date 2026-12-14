@@ -73,7 +73,7 @@ func (a *App) handleExtraCreate(w http.ResponseWriter, r *http.Request) {
 	date := a.dateParam(r)
 	d, _ := time.ParseInLocation(dateFmt, date, a.loc)
 	kind, mode := r.FormValue("kind"), r.FormValue("mode")
-	if !validKind(kind) || !validMode(mode) || d.After(a.today()) {
+	if !validKind(kind) || !validMode(mode) || d.IsZero() {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
@@ -117,7 +117,7 @@ func (a *App) handleExtraRoutine(w http.ResponseWriter, r *http.Request) {
 	date := a.dateParam(r)
 	d, _ := time.ParseInLocation(dateFmt, date, a.loc)
 	id, err := strconv.ParseInt(r.FormValue("session"), 10, 64)
-	if err != nil || d.After(a.today()) {
+	if err != nil || d.IsZero() {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}

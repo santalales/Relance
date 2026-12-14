@@ -75,10 +75,6 @@ func (a *App) listSession(w http.ResponseWriter, r *http.Request) (*Session, str
 		return nil, "", false
 	}
 	date := a.dateParam(r)
-	if d, _ := time.ParseInLocation(dateFmt, date, a.loc); d.After(a.today()) {
-		http.Error(w, "That day hasn't come yet.", http.StatusBadRequest)
-		return nil, "", false
-	}
 	return s, date, true
 }
 
