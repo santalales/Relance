@@ -1,6 +1,7 @@
 services:
   app:
-    build: .
+    # Built by GitHub Actions on every push to main; the VM only pulls it.
+    image: ghcr.io/santalales/training-app:latest
     restart: unless-stopped
     env_file: .env
     volumes:

@@ -18,7 +18,6 @@ Stack: Go (standard library HTTP server and HTML templates), SQLite (`modernc.or
 ## Run it locally
 
 ```sh
-go mod tidy          # first time: downloads the SQLite driver and writes go.sum
 go run .             # http://localhost:8080, data in ./data/training.db
 go test ./...
 ```
@@ -33,6 +32,8 @@ For each exercise in a session: keep the weight until every set reaches the targ
 
 Any Linux server with Docker works. Oracle Cloud's Always Free tier is a good fit: it doesn't sleep, and it has a Jerusalem region.
 
+The server never compiles anything. Every push to `main` makes GitHub Actions run the tests and build the image (`.github/workflows/image.yml`), which it publishes as `ghcr.io/santalales/training-app:latest`; the server only pulls it. That is what makes the 1 GB AMD micro VM enough.
+
 1. **Server**: create an Always Free VM (Ubuntu; the Ampere A1 shape, or the AMD micro shape if A1 has no capacity). In its subnet's security list allow TCP 80 and 443, and on the VM: `sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT && sudo netfilter-persistent save`.
 2. **Docker**: `curl -fsSL https://get.docker.com | sh`, then `sudo usermod -aG docker $USER` and log in again.
 3. **Domain**: get a free subdomain at duckdns.org and point it at the VM's public IP.
@@ -40,12 +41,13 @@ Any Linux server with Docker works. Oracle Cloud's Always Free tier is a good fi
    ```sh
    git clone <this repo> training && cd training
    cp .env.example .env && nano .env      # DOMAIN, APP_PASSCODE, APP_SECRET
-   docker compose up -d --build
+   docker login ghcr.io -u santalales     # once; the password is a GitHub token with only read:packages
+   docker compose pull && docker compose up -d
    ```
 5. **iPhone**: open `https://<your domain>` in Safari, sign in, then Share → Add to Home Screen.
 6. **intervals.icu**: in the app, Settings → Connections, paste your athlete ID and API key.
 
-Update after a change: `git pull && docker compose up -d --build`.
+Update after a change: push to `main`, wait for the **image** workflow to go green on GitHub, then on the server `git pull && docker compose pull && docker compose up -d`.
 
 ## Backups
 

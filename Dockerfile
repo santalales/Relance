@@ -1,8 +1,11 @@
-# Build: pure Go (modernc.org/sqlite), no cgo, so this works on amd64 and arm64 servers.
-FROM golang:1.24-alpine AS build
+# Built by GitHub Actions (.github/workflows/image.yml), not on the server:
+# compiling the pure-Go SQLite driver needs more RAM than a 1 GB VM has.
+FROM golang:1.26-alpine AS build
 WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
 COPY . .
-RUN go mod tidy && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/training . \
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/training . \
  && mkdir -p /out/data
 
 # Run: a ~15 MB image with just the binary.
