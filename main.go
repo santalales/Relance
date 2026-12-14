@@ -6,10 +6,8 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"embed"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"log"
@@ -32,13 +30,10 @@ var seedCSV []byte
 
 // Config comes from environment variables (see .env.example).
 type Config struct {
-	Addr         string // ADDR, default :8080
-	DBPath       string // DB_PATH, default data/training.db
-	Passcode     string // APP_PASSCODE; empty disables the login screen (local use only)
-	Secret       string // APP_SECRET; signs the login cookie
-	TZ           string // TZ_NAME, default Asia/Jerusalem
-	IntervalsKey string // INTERVALS_API_KEY; can also be set in Settings
-	AthleteID    string // INTERVALS_ATHLETE_ID
+	Addr       string // ADDR, default :8080
+	DBPath     string // DB_PATH, default data/training.db
+	SignupCode string // SIGNUP_CODE; needed to create an account. Empty: only the first account can be created.
+	TZ         string // TZ_NAME, default Asia/Jerusalem
 }
 
 // App holds everything the handlers need.
@@ -59,24 +54,17 @@ func env(key, def string) string {
 }
 
 func loadConfig() Config {
-	c := Config{
-		Addr:         env("ADDR", ":8080"),
-		DBPath:       env("DB_PATH", "data/training.db"),
-		Passcode:     os.Getenv("APP_PASSCODE"),
-		Secret:       os.Getenv("APP_SECRET"),
-		TZ:           env("TZ_NAME", "Asia/Jerusalem"),
-		IntervalsKey: os.Getenv("INTERVALS_API_KEY"),
-		AthleteID:    env("INTERVALS_ATHLETE_ID", "i423989"),
+	return Config{
+		Addr:       env("ADDR", ":8080"),
+		DBPath:     env("DB_PATH", "data/training.db"),
+		SignupCode: os.Getenv("SIGNUP_CODE"),
+		TZ:         env("TZ_NAME", "Asia/Jerusalem"),
 	}
-	if c.Secret == "" && c.Passcode != "" {
-		sum := sha256.Sum256([]byte("training-app:" + c.Passcode))
-		c.Secret = hex.EncodeToString(sum[:])
-	}
-	return c
 }
 
 func main() {
 	importPath := flag.String("import-csv", "", "import a strength-log CSV (date,session,exercise,set,weight_kg,reps,session_rpe) and exit")
+	importUser := flag.String("user", "", "with -import-csv: the account to import into (default: the first account)")
 	backupPath := flag.String("backup", "", "write a consistent copy of the database to this path and exit")
 	flag.Parse()
 
@@ -110,7 +98,13 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		n, err := importCSV(db, data)
+		var id int64 = ownerID
+		if *importUser != "" {
+			if err := db.QueryRow(`SELECT id FROM users WHERE name = ? COLLATE NOCASE`, *importUser).Scan(&id); err != nil {
+				log.Fatalf("no account named %q", *importUser)
+			}
+		}
+		n, err := importCSV(db, id, data)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -120,13 +114,13 @@ func main() {
 
 	app := &App{cfg: cfg, db: db, loc: loc, now: time.Now}
 	app.pages = mustPages()
-	app.iv = newIntervals(cfg, db)
+	app.iv = newIntervals(db)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go app.iv.Loop(ctx, app.today) // does nothing until intervals.icu is connected
-	if cfg.Passcode == "" {
-		log.Print("APP_PASSCODE not set: the app is open to anyone who can reach it")
+	if userCount(db) == 0 {
+		log.Print("no accounts yet: the first account created owns the existing data")
 	}
 
 	srv := &http.Server{

@@ -7,8 +7,12 @@ import (
 	"time"
 )
 
-func (a *App) theme() string {
-	t := getSetting(a.db, "theme")
+// theme is the user's choice; "system" before sign-in.
+func (a *App) theme(u int64) string {
+	if u == 0 {
+		return "system"
+	}
+	t := getSetting(a.db, u, "theme")
 	if t == "light" || t == "dark" {
 		return t
 	}
@@ -24,6 +28,8 @@ type searchEx struct {
 }
 
 type settingsData struct {
+	UserName         string
+	IsOwner          bool
 	Theme            string
 	Chosen           []Exercise
 	Library          []searchEx
@@ -31,15 +37,15 @@ type settingsData struct {
 	IntervalsOn      bool
 	IntervalsAthlete string
 	IntervalsKeySet  bool
-	IntervalsFromEnv bool
 	LastSync         string
 	LastError        string
 	Saved            string
 }
 
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
-	d := settingsData{Theme: a.theme(), Saved: r.FormValue("saved")}
-	chosen, err := progressList(a.db)
+	u := uid(r)
+	d := settingsData{UserName: currentUser(r).Name, IsOwner: u == ownerID, Theme: a.theme(u), Saved: r.FormValue("saved")}
+	chosen, err := progressList(a.db, u)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -49,7 +55,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	for _, e := range chosen {
 		isChosen[e.ID] = true
 	}
-	lib, err := libraryExercises(a.db, "gym")
+	lib, err := libraryExercises(a.db, u, "gym")
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -60,16 +66,15 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	for _, c := range categories {
 		d.Categories = append(d.Categories, struct{ Key, Label string }{c.Key, c.Label})
 	}
-	key, athlete := a.iv.creds()
+	key, athlete := a.iv.creds(u)
 	d.IntervalsOn = key != "" && athlete != ""
 	d.IntervalsAthlete = athlete
 	d.IntervalsKeySet = key != ""
-	d.IntervalsFromEnv = getSetting(a.db, "intervals_key") == "" && a.cfg.IntervalsKey != ""
-	if t, err := time.Parse(time.RFC3339, getSetting(a.db, "intervals_last_sync")); err == nil {
+	if t, err := time.Parse(time.RFC3339, getSetting(a.db, u, "intervals_last_sync")); err == nil {
 		d.LastSync = t.In(a.loc).Format("Mon 2 Jan, 15:04")
 	}
-	d.LastError = getSetting(a.db, "intervals_last_error")
-	a.render(w, "settings", page{Title: "Settings", Tab: "settings", Data: d})
+	d.LastError = getSetting(a.db, u, "intervals_last_error")
+	a.render(w, r, "settings", page{Title: "Settings", Tab: "settings", Data: d})
 }
 
 func (a *App) settingsRoutes(mux *http.ServeMux) {
@@ -79,7 +84,7 @@ func (a *App) settingsRoutes(mux *http.ServeMux) {
 		if t != "light" && t != "dark" {
 			t = ""
 		}
-		if err := setSetting(a.db, "theme", t); err != nil {
+		if err := setSetting(a.db, uid(r), "theme", t); err != nil {
 			a.fail(w, err)
 			return
 		}
@@ -89,9 +94,9 @@ func (a *App) settingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /settings/progress", func(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if id, perr := strconv.ParseInt(r.FormValue("add"), 10, 64); perr == nil {
-			err = progressAdd(a.db, id)
+			err = progressAdd(a.db, uid(r), id)
 		} else if id, perr := strconv.ParseInt(r.FormValue("remove"), 10, 64); perr == nil {
-			err = progressRemove(a.db, id)
+			err = progressRemove(a.db, uid(r), id)
 		}
 		if err != nil {
 			a.fail(w, err)
@@ -100,23 +105,24 @@ func (a *App) settingsRoutes(mux *http.ServeMux) {
 		done204(w, r, "/settings#progress")
 	})
 	mux.HandleFunc("POST /settings/intervals", func(w http.ResponseWriter, r *http.Request) {
+		u := uid(r)
 		if r.FormValue("disconnect") == "1" {
-			_ = setSetting(a.db, "intervals_key", "")
-			_ = setSetting(a.db, "intervals_athlete", "")
-			_ = setSetting(a.db, "intervals_last_error", "")
+			_ = setSetting(a.db, u, "intervals_key", "")
+			_ = setSetting(a.db, u, "intervals_athlete", "")
+			_ = setSetting(a.db, u, "intervals_last_error", "")
 			http.Redirect(w, r, "/settings#connections", http.StatusSeeOther)
 			return
 		}
 		athlete := strings.TrimSpace(r.FormValue("athlete"))
 		key := strings.TrimSpace(r.FormValue("key"))
 		if athlete != "" {
-			_ = setSetting(a.db, "intervals_athlete", athlete)
+			_ = setSetting(a.db, u, "intervals_athlete", athlete)
 		}
 		if key != "" {
-			_ = setSetting(a.db, "intervals_key", key)
+			_ = setSetting(a.db, u, "intervals_key", key)
 		}
 		// Check the connection straight away so Settings can show the result.
-		_ = a.iv.SyncRecent(r.Context(), a.today())
+		_ = a.iv.SyncRecent(r.Context(), u, a.today())
 		http.Redirect(w, r, "/settings?saved=intervals#connections", http.StatusSeeOther)
 	})
 }

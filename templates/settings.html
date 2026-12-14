@@ -36,15 +36,21 @@
       <label class="field">API key <input name="key" type="password" placeholder="{{if .IntervalsKeySet}}Saved{{else}}Paste key{{end}}" autocomplete="off"></label>
       <p class="sub">In intervals.icu: Settings → Developer Settings → API key. Your rides and planned workouts then show in Week.</p>
       <button class="btn" type="submit">{{if .IntervalsOn}}Save and sync now{{else}}Connect{{end}}</button>
-      {{if and .IntervalsOn (not .IntervalsFromEnv)}}<button class="btn danger" type="submit" name="disconnect" value="1" data-confirm="Disconnect intervals.icu?">Disconnect</button>{{end}}
+      {{if .IntervalsOn}}<button class="btn danger" type="submit" name="disconnect" value="1" data-confirm="Disconnect intervals.icu?">Disconnect</button>{{end}}
     </form>
   </div>
   <div class="conn"><div class="row"><b>Strava</b><span class="muted">Not available yet</span></div></div>
   <div class="conn"><div class="row"><b>Garmin Connect</b><span class="muted">Not available yet</span></div></div>
 </section>
 
-<section class="card">
+{{if .IsOwner}}<section class="card">
   <h2>Data</h2>
   <a class="btn" href="/backup.db">Download a backup</a>
+</section>{{end}}
+
+<section class="card">
+  <h2>Account</h2>
+  <p class="sub">Signed in as {{.UserName}}</p>
+  <form method="post" action="/logout"><button class="btn" type="submit">Sign out</button></form>
 </section>
 {{end}}{{end}}

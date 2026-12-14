@@ -16,7 +16,7 @@ import (
 // copyRoutine duplicates a routine (sessions and their exercises)
 // under a new status and returns the new id.
 func copyRoutine(tx *sql.Tx, srcID int64, status string) (int64, error) {
-	res, err := tx.Exec(`INSERT INTO routines (name, status) SELECT name, ? FROM routines WHERE id=?`, status, srcID)
+	res, err := tx.Exec(`INSERT INTO routines (user_id, name, status) SELECT user_id, name, ? FROM routines WHERE id=?`, status, srcID)
 	if err != nil {
 		return 0, err
 	}
@@ -53,11 +53,11 @@ func copyRoutine(tx *sql.Tx, srcID int64, status string) (int64, error) {
 	return newID, nil
 }
 
-// ensureDraft returns the draft, creating it from the active routine
-// (or empty) when there is none.
-func ensureDraft(db *sql.DB) error {
+// ensureDraft makes sure the user has a draft, copying it from their active
+// routine (or empty) when there is none.
+func ensureDraft(db *sql.DB, uid int64) error {
 	var id int64
-	if err := db.QueryRow(`SELECT id FROM routines WHERE status='draft'`).Scan(&id); err == nil {
+	if err := db.QueryRow(`SELECT id FROM routines WHERE user_id=? AND status='draft'`, uid).Scan(&id); err == nil {
 		return nil
 	}
 	tx, err := db.Begin()
@@ -66,10 +66,10 @@ func ensureDraft(db *sql.DB) error {
 	}
 	defer tx.Rollback()
 	var active int64
-	err = tx.QueryRow(`SELECT id FROM routines WHERE status='active'`).Scan(&active)
+	err = tx.QueryRow(`SELECT id FROM routines WHERE user_id=? AND status='active'`, uid).Scan(&active)
 	switch {
 	case err == sql.ErrNoRows:
-		if _, err := tx.Exec(`INSERT INTO routines (name, status) VALUES ('My routine', 'draft')`); err != nil {
+		if _, err := tx.Exec(`INSERT INTO routines (user_id, name, status) VALUES (?, 'My routine', 'draft')`, uid); err != nil {
 			return err
 		}
 	case err != nil:
@@ -86,19 +86,19 @@ func ensureDraft(db *sql.DB) error {
 // The old routine is archived and keeps its sessions, so every workout
 // logged under it stays as it was. An old routine nothing was logged under
 // is simply replaced.
-func activateDraft(db *sql.DB, start string) error {
+func activateDraft(db *sql.DB, uid int64, start string) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	var draft int64
-	if err := tx.QueryRow(`SELECT id FROM routines WHERE status='draft'`).Scan(&draft); err != nil {
+	if err := tx.QueryRow(`SELECT id FROM routines WHERE user_id=? AND status='draft'`, uid).Scan(&draft); err != nil {
 		return err
 	}
 	var active int64
 	var activeStart string
-	err = tx.QueryRow(`SELECT id, coalesce(started_on,'') FROM routines WHERE status='active'`).Scan(&active, &activeStart)
+	err = tx.QueryRow(`SELECT id, coalesce(started_on,'') FROM routines WHERE user_id=? AND status='active'`, uid).Scan(&active, &activeStart)
 	if err != nil && err != sql.ErrNoRows {
 		return err
 	}
@@ -127,19 +127,20 @@ func activateDraft(db *sql.DB, start string) error {
 	return tx.Commit()
 }
 
-// inDraft checks that a row belongs to the draft, so only the draft can be edited.
-func inDraft(db *sql.DB, kind string, id int64) bool {
+// inDraft checks that a row belongs to the user's draft, so only their
+// draft can be edited.
+func inDraft(db *sql.DB, uid int64, kind string, id int64) bool {
 	var q string
 	switch kind {
 	case "session":
-		q = `SELECT 1 FROM sessions s JOIN routines r ON r.id=s.routine_id WHERE s.id=? AND r.status='draft'`
+		q = `SELECT 1 FROM sessions s JOIN routines r ON r.id=s.routine_id WHERE s.id=? AND r.status='draft' AND r.user_id=?`
 	case "item":
-		q = `SELECT 1 FROM session_exercises se JOIN sessions s ON s.id=se.session_id JOIN routines r ON r.id=s.routine_id WHERE se.id=? AND r.status='draft'`
+		q = `SELECT 1 FROM session_exercises se JOIN sessions s ON s.id=se.session_id JOIN routines r ON r.id=s.routine_id WHERE se.id=? AND r.status='draft' AND r.user_id=?`
 	default:
 		return false
 	}
 	var one int
-	return db.QueryRow(q, id).Scan(&one) == nil
+	return db.QueryRow(q, id, uid).Scan(&one) == nil
 }
 
 // move swaps a row with its neighbour in the same parent.
@@ -206,12 +207,12 @@ type kindGroup struct {
 	Library            []Exercise // for typing suggestions in the editor
 }
 
-func (a *App) groupByKind(r *Routine, withLibrary bool) ([]kindGroup, error) {
+func (a *App) groupByKind(u int64, r *Routine, withLibrary bool) ([]kindGroup, error) {
 	var out []kindGroup
 	for _, k := range kinds {
 		g := kindGroup{Key: k.Key, Label: k.Label, Single: k.Single, Sessions: r.Of(k.Key)}
 		if withLibrary {
-			lib, err := libraryExercises(a.db, k.Key)
+			lib, err := libraryExercises(a.db, u, k.Key)
 			if err != nil {
 				return nil, err
 			}
@@ -235,24 +236,25 @@ type pastView struct {
 }
 
 func (a *App) handleRoutine(w http.ResponseWriter, r *http.Request) {
-	act, err := activeRoutine(a.db)
+	u := uid(r)
+	act, err := activeRoutine(a.db, u)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
-	dr, err := draftRoutine(a.db)
+	dr, err := draftRoutine(a.db, u)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
-	past, err := pastRoutines(a.db)
+	past, err := pastRoutines(a.db, u)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
 	v := routineView{Routine: act, Draft: dr != nil}
 	if act != nil {
-		if v.Groups, err = a.groupByKind(act, false); err != nil {
+		if v.Groups, err = a.groupByKind(u, act, false); err != nil {
 			a.fail(w, err)
 			return
 		}
@@ -263,11 +265,11 @@ func (a *App) handleRoutine(w http.ResponseWriter, r *http.Request) {
 	for _, p := range past {
 		v.Past = append(v.Past, pastView{Name: p.Name, Span: a.fmtDate(p.Start) + " – " + a.fmtDate(p.End)})
 	}
-	a.render(w, "routine", page{Title: "Routine", Tab: "routine", Data: v})
+	a.render(w, r, "routine", page{Title: "Routine", Tab: "routine", Data: v})
 }
 
 func (a *App) handleRoutineDraft(w http.ResponseWriter, r *http.Request) {
-	if err := ensureDraft(a.db); err != nil {
+	if err := ensureDraft(a.db, uid(r)); err != nil {
 		a.fail(w, err)
 		return
 	}
@@ -290,7 +292,7 @@ type editData struct {
 
 // handleRoutineEdit is the editor's first step: times a week per type.
 func (a *App) handleRoutineEdit(w http.ResponseWriter, r *http.Request) {
-	dr, err := draftRoutine(a.db)
+	dr, err := draftRoutine(a.db, uid(r))
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -299,7 +301,7 @@ func (a *App) handleRoutineEdit(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/routine", http.StatusSeeOther)
 		return
 	}
-	act, err := activeRoutine(a.db)
+	act, err := activeRoutine(a.db, uid(r))
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -316,7 +318,7 @@ func (a *App) handleRoutineEdit(w http.ResponseWriter, r *http.Request) {
 		row.Names = strings.Join(names, ", ")
 		d.Kinds = append(d.Kinds, row)
 	}
-	a.render(w, "routine_edit", page{Title: "Edit routine", Tab: "routine", Data: d})
+	a.render(w, r, "routine_edit", page{Title: "Edit routine", Tab: "routine", Data: d})
 }
 
 type kindData struct {
@@ -332,7 +334,7 @@ func (a *App) handleRoutineKind(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	dr, err := draftRoutine(a.db)
+	dr, err := draftRoutine(a.db, uid(r))
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -350,7 +352,7 @@ func (a *App) handleRoutineKind(w http.ResponseWriter, r *http.Request) {
 	for _, s := range d.Sessions {
 		d.Planned += s.Target()
 	}
-	a.render(w, "routine_kind", page{Title: d.Label, Tab: "routine", Data: d})
+	a.render(w, r, "routine_kind", page{Title: d.Label, Tab: "routine", Data: d})
 }
 
 type sessionEditData struct {
@@ -364,15 +366,15 @@ type sessionEditData struct {
 
 // handleRoutineSession is step three: one workout's exercises and schedule.
 func (a *App) handleRoutineSession(w http.ResponseWriter, r *http.Request, id int64) error {
-	s, err := sessionByID(a.db, id)
+	s, err := sessionByID(a.db, uid(r), id)
 	if err != nil {
 		return err
 	}
-	lib, err := libraryExercises(a.db, s.Kind)
+	lib, err := libraryExercises(a.db, uid(r), s.Kind)
 	if err != nil {
 		return err
 	}
-	a.render(w, "routine_session", page{Title: s.Name, Tab: "routine", Data: sessionEditData{
+	a.render(w, r, "routine_session", page{Title: s.Name, Tab: "routine", Data: sessionEditData{
 		Session: s, KindLabel: kindLabel(s.Kind), Library: lib, PerWeek: []int{1, 2, 3, 4, 5, 6, 7},
 		SetsOpts: []int{1, 2, 3, 4, 5, 6}, DayLetters: dayLetters,
 	}})
@@ -424,7 +426,7 @@ func (a *App) kindPageOf(sessionID int64) string {
 func (a *App) editRoutine(kind string, fn func(w http.ResponseWriter, r *http.Request, id int64) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(r)
-		if !ok || !inDraft(a.db, kind, id) {
+		if !ok || !inDraft(a.db, uid(r), kind, id) {
 			http.Error(w, "Only the routine being edited can change.", http.StatusBadRequest)
 			return
 		}
@@ -434,9 +436,9 @@ func (a *App) editRoutine(kind string, fn func(w http.ResponseWriter, r *http.Re
 	}
 }
 
-func (a *App) draftID() (int64, error) {
+func (a *App) draftID(u int64) (int64, error) {
 	var id int64
-	err := a.db.QueryRow(`SELECT id FROM routines WHERE status='draft'`).Scan(&id)
+	err := a.db.QueryRow(`SELECT id FROM routines WHERE user_id=? AND status='draft'`, u).Scan(&id)
 	return id, err
 }
 
@@ -453,7 +455,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /routine/edit/{kind}", a.handleRoutineKind)
 	mux.HandleFunc("GET /routine/edit/session/{id}", a.editRoutine("session", a.handleRoutineSession))
 	mux.HandleFunc("POST /routine/edit/target", func(w http.ResponseWriter, r *http.Request) {
-		did, err := a.draftID()
+		did, err := a.draftID(uid(r))
 		kind := r.FormValue("kind")
 		if err != nil || !validKind(kind) {
 			http.Error(w, "bad request", http.StatusBadRequest)
@@ -473,14 +475,14 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		if name == "" {
 			name = "My routine"
 		}
-		if _, err := a.db.Exec(`UPDATE routines SET name=? WHERE status='draft'`, name); err != nil {
+		if _, err := a.db.Exec(`UPDATE routines SET name=? WHERE user_id=? AND status='draft'`, name, uid(r)); err != nil {
 			a.fail(w, err)
 			return
 		}
 		done(w, r, "/routine/edit")
 	})
 	mux.HandleFunc("POST /routine/edit/session/add", func(w http.ResponseWriter, r *http.Request) {
-		did, err := a.draftID()
+		did, err := a.draftID(uid(r))
 		if err != nil {
 			http.Redirect(w, r, "/routine", http.StatusSeeOther)
 			return
@@ -560,13 +562,13 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 			return err
 		}
 		var exID int64
-		err := a.db.QueryRow(`SELECT id FROM exercises WHERE kind=? AND name=? COLLATE NOCASE`, kind, name).Scan(&exID)
+		err := a.db.QueryRow(`SELECT e.id FROM exercises e WHERE e.kind=? AND e.name=? COLLATE NOCASE AND `+visibleTo+` ORDER BY e.user_id IS NULL DESC LIMIT 1`, kind, name, uid(r)).Scan(&exID)
 		if errors.Is(err, sql.ErrNoRows) {
 			if kind == "gym" {
 				http.Redirect(w, r, fmt.Sprintf("/routine/edit/session/%d/add?new=%s", id, url.QueryEscape(name)), http.StatusSeeOther)
 				return nil
 			}
-			res, err := a.db.Exec(`INSERT INTO exercises (name, kind, step_kg, custom) VALUES (?,?,0,1)`, name, kind)
+			res, err := a.db.Exec(`INSERT INTO exercises (user_id, name, kind, step_kg, custom) VALUES (?,?,?,0,1)`, uid(r), name, kind)
 			if err != nil {
 				return err
 			}
@@ -574,7 +576,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		} else if err != nil {
 			return err
 		}
-		if err := a.addToSession(id, exID); err != nil {
+		if err := a.addToSession(uid(r), id, exID); err != nil {
 			return err
 		}
 		done(w, r, sessionPage(id))
@@ -588,7 +590,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 			if err != nil {
 				continue
 			}
-			if err := a.addToSession(id, exID); err != nil {
+			if err := a.addToSession(uid(r), id, exID); err != nil {
 				return err
 			}
 		}
@@ -608,9 +610,9 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 			return nil
 		}
 		var exID int64
-		err := a.db.QueryRow(`SELECT id FROM exercises WHERE kind='gym' AND name=? COLLATE NOCASE`, name).Scan(&exID)
+		err := a.db.QueryRow(`SELECT e.id FROM exercises e WHERE e.kind='gym' AND e.name=? COLLATE NOCASE AND `+visibleTo+` ORDER BY e.user_id IS NULL DESC LIMIT 1`, name, uid(r)).Scan(&exID)
 		if errors.Is(err, sql.ErrNoRows) {
-			res, err := a.db.Exec(`INSERT INTO exercises (name, kind, muscle, step_kg, custom) VALUES (?,'gym',?,?,1)`, name, muscle, step)
+			res, err := a.db.Exec(`INSERT INTO exercises (user_id, name, kind, muscle, step_kg, custom) VALUES (?,?,'gym',?,?,1)`, uid(r), name, muscle, step)
 			if err != nil {
 				return err
 			}
@@ -618,7 +620,7 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		} else if err != nil {
 			return err
 		}
-		if err := a.addToSession(id, exID); err != nil {
+		if err := a.addToSession(uid(r), id, exID); err != nil {
 			return err
 		}
 		done(w, r, sessionPage(id))
@@ -661,14 +663,14 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 		return nil
 	}))
 	mux.HandleFunc("POST /routine/edit/activate", func(w http.ResponseWriter, r *http.Request) {
-		if err := activateDraft(a.db, a.today().Format(dateFmt)); err != nil {
+		if err := activateDraft(a.db, uid(r), a.today().Format(dateFmt)); err != nil {
 			a.fail(w, err)
 			return
 		}
 		http.Redirect(w, r, "/routine", http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /routine/edit/discard", func(w http.ResponseWriter, r *http.Request) {
-		if _, err := a.db.Exec(`DELETE FROM routines WHERE status='draft'`); err != nil {
+		if _, err := a.db.Exec(`DELETE FROM routines WHERE user_id=? AND status='draft'`, uid(r)); err != nil {
 			a.fail(w, err)
 			return
 		}
@@ -676,9 +678,11 @@ func (a *App) routineEditRoutes(mux *http.ServeMux) {
 	})
 }
 
-func (a *App) addToSession(sessionID, exID int64) error {
+// addToSession adds an exercise the user can see, of the session's kind.
+// The caller has checked the session is in the user's draft.
+func (a *App) addToSession(u, sessionID, exID int64) error {
 	var sameKind int
-	if err := a.db.QueryRow(`SELECT count(*) FROM sessions s JOIN exercises e ON e.kind = s.kind WHERE s.id=? AND e.id=?`, sessionID, exID).Scan(&sameKind); err != nil || sameKind == 0 {
+	if err := a.db.QueryRow(`SELECT count(*) FROM sessions s JOIN exercises e ON e.kind = s.kind WHERE s.id=? AND e.id=? AND `+visibleTo, sessionID, exID, u).Scan(&sameKind); err != nil || sameKind == 0 {
 		return err
 	}
 	var exists int
@@ -712,7 +716,7 @@ type pickData struct {
 }
 
 func (a *App) handlePicker(w http.ResponseWriter, r *http.Request, id int64) error {
-	s, err := sessionByID(a.db, id)
+	s, err := sessionByID(a.db, uid(r), id)
 	if err != nil {
 		return err
 	}
@@ -720,7 +724,7 @@ func (a *App) handlePicker(w http.ResponseWriter, r *http.Request, id int64) err
 	for _, se := range s.Exercises {
 		inUse[se.Exercise.ID] = true
 	}
-	lib, err := libraryExercises(a.db, s.Kind)
+	lib, err := libraryExercises(a.db, uid(r), s.Kind)
 	if err != nil {
 		return err
 	}
@@ -743,6 +747,6 @@ func (a *App) handlePicker(w http.ResponseWriter, r *http.Request, id int64) err
 		}
 		d.Groups = []pickGroup{g}
 	}
-	a.render(w, "pick", page{Title: "Add exercises", Tab: "routine", Data: d})
+	a.render(w, r, "pick", page{Title: "Add exercises", Tab: "routine", Data: d})
 	return nil
 }

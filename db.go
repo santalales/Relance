@@ -126,7 +126,85 @@ CREATE INDEX events_by_date ON events(date);
 
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `,
+	// 2: user accounts. Every routine, workout, Progress list, intervals.icu
+	// cache and setting belongs to a user; what existed before is user 1's
+	// (the first account to sign up). The built-in exercise library stays
+	// shared (user_id NULL); exercises a user adds are theirs. user_id
+	// columns have no foreign key so rows can belong to user 1 before that
+	// account exists; the code checks ownership on every query.
+	`
+CREATE TABLE users (
+  id         INTEGER PRIMARY KEY,
+  name       TEXT NOT NULL,
+  pass_hash  TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX users_name ON users(name COLLATE NOCASE);
+-- Signed-in devices: the cookie holds a random token, this table its SHA-256.
+CREATE TABLE logins (
+  token_hash TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+
+ALTER TABLE exercises ADD COLUMN user_id INTEGER;
+UPDATE exercises SET user_id = 1 WHERE custom = 1;
+DROP INDEX exercises_name_kind;
+CREATE UNIQUE INDEX exercises_name_kind ON exercises(coalesce(user_id, 0), name COLLATE NOCASE, kind);
+
+ALTER TABLE routines ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0;
+UPDATE routines SET user_id = 1;
+DROP INDEX one_draft_one_active;
+CREATE UNIQUE INDEX one_draft_one_active ON routines(user_id, status) WHERE status IN ('draft','active');
+
+ALTER TABLE workouts ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0;
+UPDATE workouts SET user_id = 1;
+CREATE INDEX workouts_by_user_date ON workouts(user_id, date);
+
+CREATE TABLE progress_exercises_new (
+  user_id     INTEGER NOT NULL,
+  exercise_id INTEGER NOT NULL REFERENCES exercises(id),
+  position    INTEGER NOT NULL,
+  PRIMARY KEY (user_id, exercise_id)
+);
+INSERT INTO progress_exercises_new SELECT 1, exercise_id, position FROM progress_exercises;
+DROP TABLE progress_exercises;
+ALTER TABLE progress_exercises_new RENAME TO progress_exercises;
+
+CREATE TABLE activities_new (
+  user_id INTEGER NOT NULL, id TEXT NOT NULL, date TEXT NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL,
+  moving_s INTEGER, load INTEGER, distance_m REAL,
+  PRIMARY KEY (user_id, id)
+);
+INSERT INTO activities_new SELECT 1, id, date, type, name, moving_s, load, distance_m FROM activities;
+DROP TABLE activities;
+ALTER TABLE activities_new RENAME TO activities;
+CREATE INDEX activities_by_date ON activities(user_id, date);
+
+CREATE TABLE events_new (
+  user_id INTEGER NOT NULL, id TEXT NOT NULL, date TEXT NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL,
+  moving_s INTEGER, load INTEGER,
+  PRIMARY KEY (user_id, id)
+);
+INSERT INTO events_new SELECT 1, id, date, type, name, moving_s, load FROM events;
+DROP TABLE events;
+ALTER TABLE events_new RENAME TO events;
+CREATE INDEX events_by_date ON events(user_id, date);
+
+CREATE TABLE settings_new (
+  user_id INTEGER NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
+INSERT INTO settings_new SELECT 1, key, value FROM settings;
+DROP TABLE settings;
+ALTER TABLE settings_new RENAME TO settings;
+`,
 }
+
+// ownerID is the account that owns the data from before accounts existed
+// (and the seeded routine): the first one to sign up. It alone can
+// download the whole database.
+const ownerID = 1
 
 func migrate(db *sql.DB) error {
 	var v int
@@ -270,8 +348,9 @@ var seedSessions = []struct {
 	{"foam", "Foam roller", "1,3,5,6", nil},
 }
 
-// seed fills an empty database: the exercise libraries, the default
-// Progress list, Roy's current routine and the sessions logged so far.
+// seed fills an empty database: the shared exercise libraries, and for the
+// owner (user 1, the first account) the default Progress list, Roy's
+// current routine and the sessions logged so far.
 func seed(db *sql.DB) error {
 	var n int
 	if err := db.QueryRow(`SELECT count(*) FROM exercises`).Scan(&n); err != nil || n > 0 {
@@ -300,11 +379,11 @@ func seed(db *sql.DB) error {
 		}
 	}
 	for i, name := range defaultProgress {
-		if _, err := tx.Exec(`INSERT INTO progress_exercises (exercise_id, position) VALUES (?,?)`, exID["gym|"+name], i+1); err != nil {
+		if _, err := tx.Exec(`INSERT INTO progress_exercises (user_id, exercise_id, position) VALUES (?,?,?)`, ownerID, exID["gym|"+name], i+1); err != nil {
 			return err
 		}
 	}
-	res, err := tx.Exec(`INSERT INTO routines (name, status, started_on) VALUES ('Upper / Lower', 'active', '2026-12-01')`)
+	res, err := tx.Exec(`INSERT INTO routines (user_id, name, status, started_on) VALUES (?, 'Upper / Lower', 'active', '2026-12-01')`, ownerID)
 	if err != nil {
 		return err
 	}
@@ -335,8 +414,23 @@ func seed(db *sql.DB) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if _, err := importCSV(db, seedCSV); err != nil {
+	if _, err := importCSV(db, ownerID, seedCSV); err != nil {
 		return fmt.Errorf("seed history: %w", err)
+	}
+	return nil
+}
+
+// setupUser gives a new account the default Progress list.
+func setupUser(db *sql.DB, uid int64) error {
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM progress_exercises WHERE user_id=?`, uid).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	for i, name := range defaultProgress {
+		if _, err := db.Exec(`INSERT INTO progress_exercises (user_id, exercise_id, position)
+			SELECT ?, id, ? FROM exercises WHERE kind='gym' AND user_id IS NULL AND name=?`, uid, i+1, name); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -348,10 +442,11 @@ func nullFloat(v float64) any {
 	return v
 }
 
-// importCSV loads rows of date,session,exercise,set,weight_kg,reps,session_rpe.
-// "session" is matched to a session of the routine in force on that date
-// ("Upper" matches "Upper body"). Workouts that already exist are skipped.
-func importCSV(db *sql.DB, data []byte) (int, error) {
+// importCSV loads rows of date,session,exercise,set,weight_kg,reps,session_rpe
+// for one user. "session" is matched to a session of the user's routine in
+// force on that date ("Upper" matches "Upper body"). Workouts that already
+// exist are skipped.
+func importCSV(db *sql.DB, uid int64, data []byte) (int, error) {
 	r := csv.NewReader(bytes.NewReader(data))
 	r.FieldsPerRecord = -1
 	header, err := r.Read()
@@ -400,13 +495,13 @@ func importCSV(db *sql.DB, data []byte) (int, error) {
 		if !ok {
 			var sid int64
 			err := tx.QueryRow(`SELECT s.id FROM sessions s JOIN routines r ON r.id = s.routine_id
-				WHERE s.kind = 'gym' AND r.status <> 'draft' AND r.started_on <= ?1 AND (r.ended_on IS NULL OR ?1 < r.ended_on)
-				AND lower(s.name) LIKE lower(?2) || '%' ORDER BY s.position LIMIT 1`, date, session).Scan(&sid)
+				WHERE r.user_id = ?3 AND s.kind = 'gym' AND r.status <> 'draft' AND r.started_on <= ?1 AND (r.ended_on IS NULL OR ?1 < r.ended_on)
+				AND lower(s.name) LIKE lower(?2) || '%' ORDER BY s.position LIMIT 1`, date, session, uid).Scan(&sid)
 			if err != nil {
 				return 0, fmt.Errorf("%s: no session %q in the routine for that date", date, session)
 			}
 			var existing int64
-			if err := tx.QueryRow(`SELECT id FROM workouts WHERE date=? AND session_id=?`, date, sid).Scan(&existing); err == nil {
+			if err := tx.QueryRow(`SELECT id FROM workouts WHERE user_id=? AND date=? AND session_id=?`, uid, date, sid).Scan(&existing); err == nil {
 				skip[key] = true
 				continue
 			}
@@ -414,7 +509,7 @@ func importCSV(db *sql.DB, data []byte) (int, error) {
 			if v, err := strconv.Atoi(get(rec, "session_rpe")); err == nil {
 				rpe = v
 			}
-			res, err := tx.Exec(`INSERT INTO workouts (date, session_id, rpe) VALUES (?,?,?)`, date, sid, rpe)
+			res, err := tx.Exec(`INSERT INTO workouts (user_id, date, session_id, rpe) VALUES (?,?,?,?)`, uid, date, sid, rpe)
 			if err != nil {
 				return 0, err
 			}
@@ -422,7 +517,7 @@ func importCSV(db *sql.DB, data []byte) (int, error) {
 			workoutIDs[key] = wid
 		}
 		var exID int64
-		if err := tx.QueryRow(`SELECT id FROM exercises WHERE kind='gym' AND name=?`, get(rec, "exercise")).Scan(&exID); err != nil {
+		if err := tx.QueryRow(`SELECT id FROM exercises WHERE kind='gym' AND name=? AND (user_id IS NULL OR user_id=?) ORDER BY user_id IS NULL DESC LIMIT 1`, get(rec, "exercise"), uid).Scan(&exID); err != nil {
 			return 0, fmt.Errorf("unknown exercise %q", get(rec, "exercise"))
 		}
 		setNo, _ := strconv.Atoi(get(rec, "set"))

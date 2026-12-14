@@ -124,9 +124,12 @@ func scanExercise(sc interface{ Scan(...any) error }) (Exercise, error) {
 
 const exerciseCols = `e.id, e.name, e.kind, e.muscle, e.step_kg`
 
-// libraryExercises lists the library for one kind, by name.
-func libraryExercises(db *sql.DB, kind string) ([]Exercise, error) {
-	rows, err := db.Query(`SELECT `+exerciseCols+` FROM exercises e WHERE e.kind=? ORDER BY e.name COLLATE NOCASE`, kind)
+// visibleTo limits exercises (aliased e) to the shared library and the user's own.
+const visibleTo = `(e.user_id IS NULL OR e.user_id = ?)`
+
+// libraryExercises lists the library a user sees for one kind, by name.
+func libraryExercises(db *sql.DB, uid int64, kind string) ([]Exercise, error) {
+	rows, err := db.Query(`SELECT `+exerciseCols+` FROM exercises e WHERE e.kind=? AND `+visibleTo+` ORDER BY e.name COLLATE NOCASE`, kind, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -142,15 +145,12 @@ func libraryExercises(db *sql.DB, kind string) ([]Exercise, error) {
 	return out, rows.Err()
 }
 
-func exerciseByID(db *sql.DB, id int64) (Exercise, error) {
-	return scanExercise(db.QueryRow(`SELECT `+exerciseCols+` FROM exercises e WHERE e.id=?`, id))
-}
-
-// loadRoutine fills a routine with its sessions and their exercises.
-func loadRoutine(db *sql.DB, where string, args ...any) (*Routine, error) {
+// loadRoutine fills one of the user's routines with its sessions and their
+// exercises. where may use only plain ? placeholders.
+func loadRoutine(db *sql.DB, uid int64, where string, args ...any) (*Routine, error) {
 	r := &Routine{}
 	var start, end sql.NullString
-	err := db.QueryRow(`SELECT id, name, status, started_on, ended_on FROM routines WHERE `+where+` LIMIT 1`, args...).
+	err := db.QueryRow(`SELECT id, name, status, started_on, ended_on FROM routines WHERE user_id=? AND `+where+` LIMIT 1`, append([]any{uid}, args...)...).
 		Scan(&r.ID, &r.Name, &r.Status, &start, &end)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -210,16 +210,26 @@ func loadRoutine(db *sql.DB, where string, args ...any) (*Routine, error) {
 	return r, rows.Err()
 }
 
-func activeRoutine(db *sql.DB) (*Routine, error) { return loadRoutine(db, `status='active'`) }
-func draftRoutine(db *sql.DB) (*Routine, error)  { return loadRoutine(db, `status='draft'`) }
-
-// routineOn is the routine that was (or is) in force on a date.
-func routineOn(db *sql.DB, date string) (*Routine, error) {
-	return loadRoutine(db, `status <> 'draft' AND started_on <= ?1 AND (ended_on IS NULL OR ?1 < ended_on) ORDER BY started_on DESC`, date)
+func activeRoutine(db *sql.DB, uid int64) (*Routine, error) {
+	return loadRoutine(db, uid, `status='active'`)
+}
+func draftRoutine(db *sql.DB, uid int64) (*Routine, error) {
+	return loadRoutine(db, uid, `status='draft'`)
 }
 
-func pastRoutines(db *sql.DB) ([]Routine, error) {
-	rows, err := db.Query(`SELECT id, name, started_on, ended_on FROM routines WHERE status='archived' ORDER BY started_on DESC`)
+// routineIDOn is the id of the user's routine in force on a date (0 if none).
+func routineIDOn(db *sql.DB, uid int64, date string) (int64, error) {
+	var id int64
+	err := db.QueryRow(`SELECT id FROM routines WHERE user_id=? AND status <> 'draft' AND started_on <= ? AND (ended_on IS NULL OR ? < ended_on)
+		ORDER BY started_on DESC LIMIT 1`, uid, date, date).Scan(&id)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	return id, err
+}
+
+func pastRoutines(db *sql.DB, uid int64) ([]Routine, error) {
+	rows, err := db.Query(`SELECT id, name, started_on, ended_on FROM routines WHERE user_id=? AND status='archived' ORDER BY started_on DESC`, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -237,14 +247,18 @@ func pastRoutines(db *sql.DB) ([]Routine, error) {
 	return out, rows.Err()
 }
 
-func sessionByID(db *sql.DB, id int64) (*Session, error) {
+// sessionByID returns one of the user's sessions; sql.ErrNoRows if it isn't theirs.
+func sessionByID(db *sql.DB, uid, id int64) (*Session, error) {
 	var rid int64
-	if err := db.QueryRow(`SELECT routine_id FROM sessions WHERE id=?`, id).Scan(&rid); err != nil {
+	if err := db.QueryRow(`SELECT s.routine_id FROM sessions s JOIN routines r ON r.id = s.routine_id WHERE s.id=? AND r.user_id=?`, id, uid).Scan(&rid); err != nil {
 		return nil, err
 	}
-	r, err := loadRoutine(db, `id=?`, rid)
+	r, err := loadRoutine(db, uid, `id=?`, rid)
 	if err != nil {
 		return nil, err
+	}
+	if r == nil {
+		return nil, sql.ErrNoRows
 	}
 	for i := range r.Sessions {
 		if r.Sessions[i].ID == id {
@@ -254,11 +268,11 @@ func sessionByID(db *sql.DB, id int64) (*Session, error) {
 	return nil, sql.ErrNoRows
 }
 
-// history returns every logged date for an exercise across all routines,
-// oldest first. before (exclusive) limits it when not empty.
-func history(db *sql.DB, exID int64, before string) ([]Logged, error) {
-	q := `SELECT w.date, s.set_no, s.weight_kg, s.reps FROM sets s JOIN workouts w ON w.id = s.workout_id WHERE s.exercise_id = ?`
-	args := []any{exID}
+// history returns every date the user logged an exercise, across all their
+// routines, oldest first. before (exclusive) limits it when not empty.
+func history(db *sql.DB, uid, exID int64, before string) ([]Logged, error) {
+	q := `SELECT w.date, s.set_no, s.weight_kg, s.reps FROM sets s JOIN workouts w ON w.id = s.workout_id WHERE w.user_id = ? AND s.exercise_id = ?`
+	args := []any{uid, exID}
 	if before != "" {
 		q += ` AND w.date < ?`
 		args = append(args, before)
@@ -284,8 +298,8 @@ func history(db *sql.DB, exID int64, before string) ([]Logged, error) {
 	return out, rows.Err()
 }
 
-func lastSets(db *sql.DB, exID int64, before string) ([]SetRec, string, error) {
-	h, err := history(db, exID, before)
+func lastSets(db *sql.DB, uid, exID int64, before string) ([]SetRec, string, error) {
+	h, err := history(db, uid, exID, before)
 	if err != nil || len(h) == 0 {
 		return nil, "", err
 	}
@@ -304,10 +318,10 @@ type Workout struct {
 // key identifies a session across routine versions: kind and name.
 func sessionKey(kind, name string) string { return kind + "|" + strings.ToLower(name) }
 
-func workoutOn(db *sql.DB, date string, sessionID int64) (*Workout, map[int64][]SetRec, error) {
+func workoutOn(db *sql.DB, uid int64, date string, sessionID int64) (*Workout, map[int64][]SetRec, error) {
 	w := &Workout{Date: date, SessionID: sessionID}
 	var rpe sql.NullInt64
-	err := db.QueryRow(`SELECT id, rpe FROM workouts WHERE date=? AND session_id=?`, date, sessionID).Scan(&w.ID, &rpe)
+	err := db.QueryRow(`SELECT id, rpe FROM workouts WHERE user_id=? AND date=? AND session_id=?`, uid, date, sessionID).Scan(&w.ID, &rpe)
 	if err == sql.ErrNoRows {
 		return nil, nil, nil
 	}
@@ -333,17 +347,18 @@ func workoutOn(db *sql.DB, date string, sessionID int64) (*Workout, map[int64][]
 }
 
 // saveWorkout replaces the sets of (date, session). An empty map deletes it.
-func saveWorkout(db *sql.DB, date string, sessionID int64, rpe int, sets map[int64][]SetRec) error {
+// The caller has checked the session is the user's.
+func saveWorkout(db *sql.DB, uid int64, date string, sessionID int64, rpe int, sets map[int64][]SetRec) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM sets WHERE workout_id IN (SELECT id FROM workouts WHERE date=? AND session_id=?)`, date, sessionID); err != nil {
+	if _, err := tx.Exec(`DELETE FROM sets WHERE workout_id IN (SELECT id FROM workouts WHERE user_id=? AND date=? AND session_id=?)`, uid, date, sessionID); err != nil {
 		return err
 	}
 	if len(sets) == 0 {
-		if _, err := tx.Exec(`DELETE FROM workouts WHERE date=? AND session_id=?`, date, sessionID); err != nil {
+		if _, err := tx.Exec(`DELETE FROM workouts WHERE user_id=? AND date=? AND session_id=?`, uid, date, sessionID); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -352,11 +367,11 @@ func saveWorkout(db *sql.DB, date string, sessionID int64, rpe int, sets map[int
 	if rpe > 0 {
 		rpeVal = rpe
 	}
-	if _, err := tx.Exec(`INSERT INTO workouts (date, session_id, rpe) VALUES (?,?,?) ON CONFLICT(date, session_id) DO UPDATE SET rpe=excluded.rpe`, date, sessionID, rpeVal); err != nil {
+	if _, err := tx.Exec(`INSERT INTO workouts (user_id, date, session_id, rpe) VALUES (?,?,?,?) ON CONFLICT(date, session_id) DO UPDATE SET rpe=excluded.rpe`, uid, date, sessionID, rpeVal); err != nil {
 		return err
 	}
 	var wid int64
-	if err := tx.QueryRow(`SELECT id FROM workouts WHERE date=? AND session_id=?`, date, sessionID).Scan(&wid); err != nil {
+	if err := tx.QueryRow(`SELECT id FROM workouts WHERE user_id=? AND date=? AND session_id=?`, uid, date, sessionID).Scan(&wid); err != nil {
 		return err
 	}
 	for exID, list := range sets {
@@ -370,9 +385,9 @@ func saveWorkout(db *sql.DB, date string, sessionID int64, rpe int, sets map[int
 }
 
 // workoutsBetween returns the workouts logged from..to inclusive, by date.
-func workoutsBetween(db *sql.DB, from, to string) (map[string][]Workout, error) {
+func workoutsBetween(db *sql.DB, uid int64, from, to string) (map[string][]Workout, error) {
 	rows, err := db.Query(`SELECT w.id, w.date, w.session_id, s.name, s.kind, coalesce(w.rpe,0) FROM workouts w JOIN sessions s ON s.id = w.session_id
-		WHERE w.date BETWEEN ? AND ? ORDER BY w.date, s.position`, from, to)
+		WHERE w.user_id = ? AND w.date BETWEEN ? AND ? ORDER BY w.date, s.position`, uid, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -388,23 +403,24 @@ func workoutsBetween(db *sql.DB, from, to string) (map[string][]Workout, error) 
 	return out, rows.Err()
 }
 
-// toggleDone marks a non-gym session done (or not) on a date and returns the new state.
-func toggleDone(db *sql.DB, date string, sessionID int64) (bool, error) {
-	res, err := db.Exec(`DELETE FROM workouts WHERE date=? AND session_id=?`, date, sessionID)
+// toggleDone marks a non-gym session done (or not) on a date and returns
+// the new state. The caller has checked the session is the user's.
+func toggleDone(db *sql.DB, uid int64, date string, sessionID int64) (bool, error) {
+	res, err := db.Exec(`DELETE FROM workouts WHERE user_id=? AND date=? AND session_id=?`, uid, date, sessionID)
 	if err != nil {
 		return false, err
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
 		return false, nil
 	}
-	_, err = db.Exec(`INSERT INTO workouts (date, session_id) VALUES (?,?)`, date, sessionID)
+	_, err = db.Exec(`INSERT INTO workouts (user_id, date, session_id) VALUES (?,?,?)`, uid, date, sessionID)
 	return err == nil, err
 }
 
 // --- Progress list ---
 
-func progressList(db *sql.DB) ([]Exercise, error) {
-	rows, err := db.Query(`SELECT ` + exerciseCols + ` FROM progress_exercises p JOIN exercises e ON e.id = p.exercise_id ORDER BY p.position`)
+func progressList(db *sql.DB, uid int64) ([]Exercise, error) {
+	rows, err := db.Query(`SELECT `+exerciseCols+` FROM progress_exercises p JOIN exercises e ON e.id = p.exercise_id WHERE p.user_id = ? ORDER BY p.position`, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -420,15 +436,16 @@ func progressList(db *sql.DB) ([]Exercise, error) {
 	return out, rows.Err()
 }
 
-func progressAdd(db *sql.DB, exID int64) error {
-	_, err := db.Exec(`INSERT INTO progress_exercises (exercise_id, position)
-		SELECT id, (SELECT coalesce(max(position),0)+1 FROM progress_exercises) FROM exercises WHERE id=? AND kind='gym'
-		ON CONFLICT(exercise_id) DO NOTHING`, exID)
+func progressAdd(db *sql.DB, uid, exID int64) error {
+	_, err := db.Exec(`INSERT INTO progress_exercises (user_id, exercise_id, position)
+		SELECT ?1, e.id, (SELECT coalesce(max(position),0)+1 FROM progress_exercises WHERE user_id=?1) FROM exercises e
+		WHERE e.id=?2 AND e.kind='gym' AND (e.user_id IS NULL OR e.user_id=?1)
+		ON CONFLICT(user_id, exercise_id) DO NOTHING`, uid, exID)
 	return err
 }
 
-func progressRemove(db *sql.DB, exID int64) error {
-	_, err := db.Exec(`DELETE FROM progress_exercises WHERE exercise_id=?`, exID)
+func progressRemove(db *sql.DB, uid, exID int64) error {
+	_, err := db.Exec(`DELETE FROM progress_exercises WHERE user_id=? AND exercise_id=?`, uid, exID)
 	return err
 }
 
@@ -445,9 +462,10 @@ type Activity struct {
 
 // activitiesBetween returns rides and other sessions from intervals.icu
 // (gym sessions are logged in this app, so WeightTraining is left out).
-func activitiesBetween(db *sql.DB, from, to string) (map[string][]Activity, error) {
+func activitiesBetween(db *sql.DB, uid int64, from, to string) (map[string][]Activity, error) {
 	out := map[string][]Activity{}
-	rows, err := db.Query(`SELECT id, date, type, name, coalesce(moving_s,0), coalesce(load,0), coalesce(distance_m,0) FROM activities WHERE date BETWEEN ? AND ? AND type <> 'WeightTraining' ORDER BY date, id`, from, to)
+	rows, err := db.Query(`SELECT id, date, type, name, coalesce(moving_s,0), coalesce(load,0), coalesce(distance_m,0) FROM activities
+		WHERE user_id = ? AND date BETWEEN ? AND ? AND type <> 'WeightTraining' ORDER BY date, id`, uid, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -460,7 +478,8 @@ func activitiesBetween(db *sql.DB, from, to string) (map[string][]Activity, erro
 		out[a.Date] = append(out[a.Date], a)
 	}
 	rows.Close()
-	rows, err = db.Query(`SELECT id, date, type, name, coalesce(moving_s,0), coalesce(load,0) FROM events WHERE date BETWEEN ? AND ? AND type <> 'WeightTraining' ORDER BY date, id`, from, to)
+	rows, err = db.Query(`SELECT id, date, type, name, coalesce(moving_s,0), coalesce(load,0) FROM events
+		WHERE user_id = ? AND date BETWEEN ? AND ? AND type <> 'WeightTraining' ORDER BY date, id`, uid, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -475,19 +494,19 @@ func activitiesBetween(db *sql.DB, from, to string) (map[string][]Activity, erro
 	return out, rows.Err()
 }
 
-// --- settings ---
+// --- settings (per user) ---
 
-func getSetting(db *sql.DB, key string) string {
+func getSetting(db *sql.DB, uid int64, key string) string {
 	var v string
-	_ = db.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&v)
+	_ = db.QueryRow(`SELECT value FROM settings WHERE user_id=? AND key=?`, uid, key).Scan(&v)
 	return v
 }
 
-func setSetting(db *sql.DB, key, value string) error {
+func setSetting(db *sql.DB, uid int64, key, value string) error {
 	if value == "" {
-		_, err := db.Exec(`DELETE FROM settings WHERE key=?`, key)
+		_, err := db.Exec(`DELETE FROM settings WHERE user_id=? AND key=?`, uid, key)
 		return err
 	}
-	_, err := db.Exec(`INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
+	_, err := db.Exec(`INSERT INTO settings (user_id, key, value) VALUES (?,?,?) ON CONFLICT(user_id, key) DO UPDATE SET value=excluded.value`, uid, key, value)
 	return err
 }

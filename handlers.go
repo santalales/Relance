@@ -40,7 +40,7 @@ var funcs = template.FuncMap{
 	"sub":      func(a, b int) int { return a - b },
 }
 
-var pageNames = []string{"today", "log", "week", "progress", "login", "routine", "routine_edit", "routine_kind", "routine_session", "pick", "settings"}
+var pageNames = []string{"today", "log", "week", "progress", "login", "signup", "routine", "routine_edit", "routine_kind", "routine_session", "pick", "settings"}
 
 func mustPages() map[string]*pageTemplate {
 	out := map[string]*pageTemplate{}
@@ -51,8 +51,8 @@ func mustPages() map[string]*pageTemplate {
 	return out
 }
 
-func (a *App) render(w http.ResponseWriter, name string, p page) {
-	p.Theme = a.theme()
+func (a *App) render(w http.ResponseWriter, r *http.Request, name string, p page) {
+	p.Theme = a.theme(uid(r))
 	var buf bytes.Buffer
 	if err := a.pages[name].t.ExecuteTemplate(&buf, "layout", p); err != nil {
 		a.fail(w, err)
@@ -82,6 +82,8 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("/login", a.handleLogin)
+	mux.HandleFunc("/signup", a.handleSignup)
+	mux.HandleFunc("POST /logout", a.handleLogout)
 
 	mux.HandleFunc("GET /{$}", a.handleToday)
 	mux.HandleFunc("POST /done", a.handleDone)
@@ -111,10 +113,10 @@ func securityHeaders(h http.Handler) http.Handler {
 	})
 }
 
-// weekCounts counts the sessions done in the week holding d, by kind and name.
-func (a *App) weekCounts(d time.Time) (map[string]int, error) {
+// weekCounts counts the user's sessions done in the week holding d, by kind and name.
+func (a *App) weekCounts(u int64, d time.Time) (map[string]int, error) {
 	ws := weekStart(d)
-	wk, err := workoutsBetween(a.db, ws.Format(dateFmt), ws.AddDate(0, 0, 6).Format(dateFmt))
+	wk, err := workoutsBetween(a.db, u, ws.Format(dateFmt), ws.AddDate(0, 0, 6).Format(dateFmt))
 	if err != nil {
 		return nil, err
 	}
@@ -169,16 +171,17 @@ func whenLabel(d, today time.Time) string {
 }
 
 func (a *App) handleToday(w http.ResponseWriter, r *http.Request) {
+	u := uid(r)
 	today := a.today()
 	ds := today.Format(dateFmt)
-	act, err := activeRoutine(a.db)
+	act, err := activeRoutine(a.db, u)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
 	data := todayData{DateLabel: today.Format("Monday 2 January"), NoRoutine: act == nil}
 	if act != nil {
-		doneToday, err := workoutsBetween(a.db, ds, ds)
+		doneToday, err := workoutsBetween(a.db, u, ds, ds)
 		if err != nil {
 			a.fail(w, err)
 			return
@@ -187,7 +190,7 @@ func (a *App) handleToday(w http.ResponseWriter, r *http.Request) {
 		for _, wk := range doneToday[ds] {
 			isDone[wk.SessionID] = true
 		}
-		counts, err := a.weekCounts(today)
+		counts, err := a.weekCounts(u, today)
 		if err != nil {
 			a.fail(w, err)
 			return
@@ -199,7 +202,7 @@ func (a *App) handleToday(w http.ResponseWriter, r *http.Request) {
 			data.Ticks = append(data.Ticks, tickButton{SessionID: s.ID, Label: s.Name, Date: ds, Done: isDone[s.ID],
 				Planned: s.PlannedOn(int(today.Weekday())), Count: counts[sessionKey(s.Kind, s.Name)], Target: s.Target(), Items: s.Exercises})
 		}
-		ng, err := nextGym(a.db, act, today)
+		ng, err := nextGym(a.db, u, act, today)
 		if err != nil {
 			a.fail(w, err)
 			return
@@ -211,7 +214,7 @@ func (a *App) handleToday(w http.ResponseWriter, r *http.Request) {
 				nv.When = "Missed earlier this week"
 			}
 			for _, se := range ng.Session.Exercises {
-				last, _, err := lastSets(a.db, se.Exercise.ID, "")
+				last, _, err := lastSets(a.db, u, se.Exercise.ID, "")
 				if err != nil {
 					a.fail(w, err)
 					return
@@ -222,13 +225,13 @@ func (a *App) handleToday(w http.ResponseWriter, r *http.Request) {
 			data.Next = nv
 		}
 	}
-	acts, err := activitiesBetween(a.db, ds, ds)
+	acts, err := activitiesBetween(a.db, u, ds, ds)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
 	data.Acts = actViews(acts[ds])
-	a.render(w, "today", page{Title: "Today", Tab: "today", Data: data})
+	a.render(w, r, "today", page{Title: "Today", Tab: "today", Data: data})
 }
 
 // handleDone ticks a mobility, stretch or foam-roller routine for a date.
@@ -240,12 +243,13 @@ func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	u := uid(r)
 	var kind string
-	if a.db.QueryRow(`SELECT kind FROM sessions WHERE id=?`, sid).Scan(&kind) != nil || kind == "gym" {
+	if a.db.QueryRow(`SELECT s.kind FROM sessions s JOIN routines rt ON rt.id = s.routine_id WHERE s.id=? AND rt.user_id=?`, sid, u).Scan(&kind) != nil || kind == "gym" {
 		http.Error(w, "unknown session", http.StatusBadRequest)
 		return
 	}
-	on, err := toggleDone(a.db, date, sid)
+	on, err := toggleDone(a.db, u, date, sid)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -291,7 +295,7 @@ func (a *App) sessionParam(w http.ResponseWriter, r *http.Request) (*Session, bo
 		http.NotFound(w, r)
 		return nil, false
 	}
-	s, err := sessionByID(a.db, id)
+	s, err := sessionByID(a.db, uid(r), id)
 	if err == sql.ErrNoRows || (err == nil && !s.IsGym()) {
 		http.NotFound(w, r)
 		return nil, false
@@ -308,8 +312,9 @@ func (a *App) handleLogForm(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	u := uid(r)
 	date := a.dateParam(r)
-	wk, logged, err := workoutOn(a.db, date, s.ID)
+	wk, logged, err := workoutOn(a.db, u, date, s.ID)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -319,7 +324,7 @@ func (a *App) handleLogForm(w http.ResponseWriter, r *http.Request) {
 		data.RPE = wk.RPE
 	}
 	for _, se := range s.Exercises {
-		last, lastDate, err := lastSets(a.db, se.Exercise.ID, date) // sessions before this date
+		last, lastDate, err := lastSets(a.db, u, se.Exercise.ID, date) // sessions before this date
 		if err != nil {
 			a.fail(w, err)
 			return
@@ -348,7 +353,7 @@ func (a *App) handleLogForm(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Exercises = append(data.Exercises, le)
 	}
-	a.render(w, "log", page{Title: data.Label, Tab: "today", Data: data})
+	a.render(w, r, "log", page{Title: data.Label, Tab: "today", Data: data})
 }
 
 func (a *App) handleLogSave(w http.ResponseWriter, r *http.Request) {
@@ -362,7 +367,7 @@ func (a *App) handleLogSave(w http.ResponseWriter, r *http.Request) {
 	}
 	date := a.dateParam(r)
 	if r.FormValue("delete") == "1" {
-		if err := saveWorkout(a.db, date, s.ID, 0, nil); err != nil {
+		if err := saveWorkout(a.db, uid(r), date, s.ID, 0, nil); err != nil {
 			a.fail(w, err)
 			return
 		}
@@ -383,7 +388,7 @@ func (a *App) handleLogSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rpe, _ := strconv.Atoi(r.FormValue("rpe"))
-	if err := saveWorkout(a.db, date, s.ID, rpe, sets); err != nil {
+	if err := saveWorkout(a.db, uid(r), date, s.ID, rpe, sets); err != nil {
 		a.fail(w, err)
 		return
 	}
@@ -450,6 +455,7 @@ func actViews(list []Activity) []actView {
 }
 
 func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
+	u := uid(r)
 	today := a.today()
 	start := weekStart(today)
 	if s := r.FormValue("start"); s != "" {
@@ -458,15 +464,15 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	end := start.AddDate(0, 0, 6)
-	a.iv.EnsureWeek(r.Context(), start, today)
+	a.iv.EnsureWeek(r.Context(), u, start, today)
 	from, to := start.Format(dateFmt), end.Format(dateFmt)
 
-	logged, err := workoutsBetween(a.db, from, to)
+	logged, err := workoutsBetween(a.db, u, from, to)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
-	acts, err := activitiesBetween(a.db, from, to)
+	acts, err := activitiesBetween(a.db, u, from, to)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -488,17 +494,16 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 	cache := map[int64]*Routine{}
 	for i := 0; i < 7; i++ {
 		ds := start.AddDate(0, 0, i).Format(dateFmt)
-		var id int64
-		err := a.db.QueryRow(`SELECT id FROM routines WHERE status <> 'draft' AND started_on <= ?1 AND (ended_on IS NULL OR ?1 < ended_on) ORDER BY started_on DESC LIMIT 1`, ds).Scan(&id)
-		if err == sql.ErrNoRows {
-			continue
-		}
+		id, err := routineIDOn(a.db, u, ds)
 		if err != nil {
 			a.fail(w, err)
 			return
 		}
+		if id == 0 {
+			continue
+		}
 		if cache[id] == nil {
-			if cache[id], err = loadRoutine(a.db, `id=?`, id); err != nil {
+			if cache[id], err = loadRoutine(a.db, u, `id=?`, id); err != nil {
 				a.fail(w, err)
 				return
 			}
@@ -587,7 +592,7 @@ func (a *App) handleWeek(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Totals = append(data.Totals, strings.Join(parts, " · "))
 	}
-	a.render(w, "week", page{Title: "Week", Tab: "week", Data: data})
+	a.render(w, r, "week", page{Title: "Week", Tab: "week", Data: data})
 }
 
 // --- Progress ---
@@ -612,14 +617,15 @@ type progressData struct {
 }
 
 func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
-	list, err := progressList(a.db)
+	u := uid(r)
+	list, err := progressList(a.db, u)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
 	data := progressData{}
 	if len(list) == 0 {
-		a.render(w, "progress", page{Title: "Progress", Tab: "progress", Data: data})
+		a.render(w, r, "progress", page{Title: "Progress", Tab: "progress", Data: data})
 		return
 	}
 	sel := list[0]
@@ -634,7 +640,7 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 	for _, e := range list {
 		data.Options = append(data.Options, progressOpt{ID: e.ID, Name: e.Name, Selected: e.ID == sel.ID})
 	}
-	h, err := history(a.db, sel.ID, "")
+	h, err := history(a.db, u, sel.ID, "")
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -681,13 +687,18 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 		d, _ := time.ParseInLocation(dateFmt, h[i].Date, a.loc)
 		data.Sessions = append(data.Sessions, progressRow{Date: d.Format("Mon 2 Jan"), Sets: setsText(h[i].Sets)})
 	}
-	a.render(w, "progress", page{Title: "Progress", Tab: "progress", Data: data})
+	a.render(w, r, "progress", page{Title: "Progress", Tab: "progress", Data: data})
 }
 
 // --- Backup ---
 
-// handleBackup streams a consistent copy of the database.
+// handleBackup streams a consistent copy of the whole database (every
+// account), so only the owner can download it.
 func (a *App) handleBackup(w http.ResponseWriter, r *http.Request) {
+	if uid(r) != ownerID {
+		http.NotFound(w, r)
+		return
+	}
 	tmp := filepath.Join(os.TempDir(), fmt.Sprintf("training-backup-%d.db", time.Now().UnixNano()))
 	defer os.Remove(tmp)
 	if _, err := a.db.Exec(`VACUUM INTO ?`, tmp); err != nil {

@@ -30,8 +30,27 @@ func testApp(t *testing.T, now time.Time) *App {
 	}
 	app := &App{cfg: Config{TZ: "Asia/Jerusalem"}, db: db, loc: jlm, now: func() time.Time { return now }}
 	app.pages = mustPages()
-	app.iv = newIntervals(app.cfg, db)
+	app.iv = newIntervals(db)
+	// The first account owns the seeded routine and history.
+	if id, err := createUser(db, "roy", "password1"); err != nil || id != ownerID {
+		t.Fatalf("owner account: %d %v", id, err)
+	}
 	return app
+}
+
+// as returns the app's handler with a user signed in.
+func as(t *testing.T, app *App, id int64) http.Handler {
+	t.Helper()
+	token := "test-token-" + strconv.FormatInt(id, 10)
+	if _, err := app.db.Exec(`INSERT OR IGNORE INTO logins (token_hash, user_id, expires_at) VALUES (?,?,?)`,
+		tokenHash(token), id, time.Now().Add(time.Hour).UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	h := app.routes()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.AddCookie(&http.Cookie{Name: authCookie, Value: token})
+		h.ServeHTTP(w, r)
+	})
 }
 
 func call(t *testing.T, h http.Handler, method, path string, form url.Values) *httptest.ResponseRecorder {
@@ -59,7 +78,7 @@ func get(t *testing.T, h http.Handler, path string) string {
 
 func sessionNamed(t *testing.T, app *App, name string) Session {
 	t.Helper()
-	r, err := activeRoutine(app.db)
+	r, err := activeRoutine(app.db, ownerID)
 	if err != nil || r == nil {
 		t.Fatalf("active routine: %v", err)
 	}
@@ -101,8 +120,8 @@ func TestNextTarget(t *testing.T) {
 func TestNextGym(t *testing.T) {
 	// Sunday 13 Dec: upper body was logged today, so next is Tuesday's lower body.
 	app := testApp(t, at(2026, 12, 13))
-	act, _ := activeRoutine(app.db)
-	ng, err := nextGym(app.db, act, app.today())
+	act, _ := activeRoutine(app.db, ownerID)
+	ng, err := nextGym(app.db, ownerID, act, app.today())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +130,7 @@ func TestNextGym(t *testing.T) {
 	}
 	// Wednesday 16 Dec with Tuesday's session not logged: it shows as missed, today.
 	app.now = func() time.Time { return at(2026, 12, 16) }
-	ng, _ = nextGym(app.db, act, app.today())
+	ng, _ = nextGym(app.db, ownerID, act, app.today())
 	if ng == nil || ng.Session.Name != "Lower body" || !ng.Overdue {
 		t.Fatalf("got %+v, want overdue Lower body", ng)
 	}
@@ -119,7 +138,7 @@ func TestNextGym(t *testing.T) {
 
 func TestPagesAndLogging(t *testing.T) {
 	app := testApp(t, at(2026, 12, 13))
-	h := app.routes()
+	h := as(t, app, ownerID)
 	if body := get(t, h, "/"); !strings.Contains(body, "Lower body") || !strings.Contains(body, "70 × 6 · 3 sets") || !strings.Contains(body, "0/3 this week") || !strings.Contains(body, "Crab walk with band") {
 		t.Errorf("today page:\n%s", body)
 	}
@@ -167,8 +186,8 @@ func TestPagesAndLogging(t *testing.T) {
 	if rec := call(t, h, "POST", "/log/"+strconv.FormatInt(lower.ID, 10), form); rec.Code != http.StatusSeeOther {
 		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
 	}
-	act, _ := activeRoutine(app.db)
-	ng, _ := nextGym(app.db, act, app.today())
+	act, _ := activeRoutine(app.db, ownerID)
+	ng, _ := nextGym(app.db, ownerID, act, app.today())
 	if ng == nil || ng.Session.Name != "Upper body" || ng.Date.Format(dateFmt) != "2026-12-20" {
 		t.Errorf("after logging lower: got %+v", ng)
 	}
@@ -177,14 +196,14 @@ func TestPagesAndLogging(t *testing.T) {
 // Changing the routine keeps the old one, its workouts and the history.
 func TestRoutineVersioning(t *testing.T) {
 	app := testApp(t, at(2026, 12, 20))
-	h := app.routes()
+	h := as(t, app, ownerID)
 	oldLower := sessionNamed(t, app, "Lower body")
 
 	if rec := call(t, h, "POST", "/routine/draft", url.Values{}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("draft: %d", rec.Code)
 	}
 	get(t, h, "/routine/edit")
-	dr, _ := draftRoutine(app.db)
+	dr, _ := draftRoutine(app.db, ownerID)
 	if dr == nil || len(dr.Sessions) != 5 {
 		t.Fatalf("draft not copied: %+v", dr)
 	}
@@ -242,7 +261,7 @@ func TestRoutineVersioning(t *testing.T) {
 	if rec := call(t, h, "POST", "/routine/edit/activate", url.Values{}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("activate: %d", rec.Code)
 	}
-	act, _ := activeRoutine(app.db)
+	act, _ := activeRoutine(app.db, ownerID)
 	legs := sessionNamed(t, app, "Legs")
 	if act.Start != "2026-12-20" || legs.Target() != 2 || len(legs.Days) != 2 || len(legs.Exercises) != 6 {
 		t.Fatalf("new routine wrong: start %s, legs %+v", act.Start, legs)
@@ -257,7 +276,7 @@ func TestRoutineVersioning(t *testing.T) {
 	if body := get(t, h, "/"); !strings.Contains(body, "0/2 this week") {
 		t.Errorf("mobility not on Today")
 	}
-	past, _ := pastRoutines(app.db)
+	past, _ := pastRoutines(app.db, ownerID)
 	if len(past) != 1 || past[0].End != "2026-12-20" {
 		t.Fatalf("old routine not archived: %+v", past)
 	}
@@ -272,7 +291,7 @@ func TestRoutineVersioning(t *testing.T) {
 			fs = se
 		}
 	}
-	last, _, _ := lastSets(app.db, fs.Exercise.ID, "")
+	last, _, _ := lastSets(app.db, ownerID, fs.Exercise.ID, "")
 	if targetText(nextTarget(fs, last)) != "70 × 6" {
 		t.Errorf("history lost across routines")
 	}
@@ -283,7 +302,7 @@ func TestRoutineVersioning(t *testing.T) {
 
 func TestSettings(t *testing.T) {
 	app := testApp(t, at(2026, 12, 13))
-	h := app.routes()
+	h := as(t, app, ownerID)
 	call(t, h, "POST", "/settings/theme", url.Values{"theme": {"dark"}})
 	if body := get(t, h, "/"); !strings.Contains(body, `data-theme="dark"`) {
 		t.Errorf("theme not applied")
@@ -296,7 +315,7 @@ func TestSettings(t *testing.T) {
 	}
 	call(t, h, "POST", "/settings/progress", url.Values{"remove": {id("Bench Press")}})
 	call(t, h, "POST", "/settings/progress", url.Values{"add": {id("Front Squat")}})
-	list, _ := progressList(app.db)
+	list, _ := progressList(app.db, ownerID)
 	if len(list) != 5 || list[0].Name != "Deadlift" || list[4].Name != "Front Squat" {
 		t.Errorf("progress list: %+v", list)
 	}
@@ -310,22 +329,128 @@ func TestSettings(t *testing.T) {
 
 func TestAuth(t *testing.T) {
 	app := testApp(t, at(2026, 12, 13))
-	app.cfg.Passcode, app.cfg.Secret = "1234", "s3cret"
 	h := app.routes()
-	if rec := call(t, h, "GET", "/", nil); rec.Code != http.StatusSeeOther {
+	if rec := call(t, h, "GET", "/", nil); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
 		t.Fatalf("unauthenticated GET /: %d", rec.Code)
 	}
-	rec := call(t, h, "POST", "/login", url.Values{"passcode": {"1234"}})
+	if rec := call(t, h, "POST", "/done", url.Values{}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated POST: %d", rec.Code)
+	}
+	if rec := call(t, h, "POST", "/login", url.Values{"name": {"roy"}, "password": {"wrong-one"}}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong password: %d", rec.Code)
+	}
+	rec := call(t, h, "POST", "/login", url.Values{"name": {"Roy"}, "password": {"password1"}})
 	cookies := rec.Result().Cookies()
 	if rec.Code != http.StatusSeeOther || len(cookies) == 0 {
 		t.Fatalf("login: %d", rec.Code)
 	}
-	req := httptest.NewRequest("GET", "/", nil)
-	req.AddCookie(cookies[0])
-	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, req)
-	if rr.Code != 200 {
-		t.Fatalf("signed-in GET /: %d", rr.Code)
+	withCookie := func(method, path string) int {
+		req := httptest.NewRequest(method, path, nil)
+		req.AddCookie(cookies[0])
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		return rr.Code
+	}
+	if code := withCookie("GET", "/"); code != 200 {
+		t.Fatalf("signed-in GET /: %d", code)
+	}
+	if code := withCookie("POST", "/logout"); code != http.StatusSeeOther {
+		t.Fatalf("logout: %d", code)
+	}
+	if code := withCookie("GET", "/"); code != http.StatusSeeOther {
+		t.Fatalf("after logout GET /: %d", code)
+	}
+
+	// Without SIGNUP_CODE, no account after the first.
+	if rec := call(t, h, "POST", "/signup", url.Values{"name": {"ana"}, "password": {"password2"}}); rec.Code != http.StatusForbidden {
+		t.Fatalf("signup without code configured: %d", rec.Code)
+	}
+	app.cfg.SignupCode = "join-me"
+	if rec := call(t, h, "POST", "/signup", url.Values{"name": {"ana"}, "password": {"password2"}, "code": {"nope"}}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("signup with wrong code: %d", rec.Code)
+	}
+	if rec := call(t, h, "POST", "/signup", url.Values{"name": {"ROY"}, "password": {"password2"}, "code": {"join-me"}}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("taken name: %d", rec.Code)
+	}
+	if rec := call(t, h, "POST", "/signup", url.Values{"name": {"ana"}, "password": {"short"}, "code": {"join-me"}}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("short password: %d", rec.Code)
+	}
+	rec = call(t, h, "POST", "/signup", url.Values{"name": {"ana"}, "password": {"password2"}, "code": {"join-me"}})
+	if rec.Code != http.StatusSeeOther || len(rec.Result().Cookies()) == 0 {
+		t.Fatalf("signup: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// A second account sees none of the owner's data and can't change it.
+func TestUsersAreSeparate(t *testing.T) {
+	app := testApp(t, at(2026, 12, 13))
+	roy := as(t, app, ownerID)
+	call(t, roy, "POST", "/settings/intervals", url.Values{"athlete": {"i999999"}, "key": {"secret-key"}})
+	call(t, roy, "POST", "/settings/theme", url.Values{"theme": {"dark"}})
+
+	anaID, err := createUser(app.db, "ana", "password2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ana := as(t, app, anaID)
+	if body := get(t, ana, "/"); !strings.Contains(body, "No routine yet") || strings.Contains(body, "Lower body") || strings.Contains(body, `data-theme="dark"`) {
+		t.Errorf("ana's today page shows roy's data:\n%s", body)
+	}
+	if body := get(t, ana, "/settings"); strings.Contains(body, "i999999") || strings.Contains(body, "Connected") || strings.Contains(body, "backup") || !strings.Contains(body, "Signed in as ana") {
+		t.Errorf("ana's settings:\n%s", body)
+	}
+	if body := get(t, ana, "/progress"); !strings.Contains(body, "Bench Press") || !strings.Contains(body, "Nothing logged yet") {
+		t.Errorf("ana's progress page")
+	}
+	if body := get(t, ana, "/week?start=2026-12-06"); strings.Contains(body, "Lower body") || strings.Contains(body, "Upper body") {
+		t.Errorf("ana sees roy's workouts")
+	}
+	lower := strconv.FormatInt(sessionNamed(t, app, "Lower body").ID, 10)
+	physio := strconv.FormatInt(sessionNamed(t, app, "Physio").ID, 10)
+	if rec := call(t, ana, "GET", "/log/"+lower, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("ana opened roy's session: %d", rec.Code)
+	}
+	if rec := call(t, ana, "POST", "/log/"+lower, url.Values{"delete": {"1"}, "date": {"2026-12-13"}}); rec.Code != http.StatusNotFound {
+		t.Errorf("ana changed roy's log: %d", rec.Code)
+	}
+	if rec := call(t, ana, "POST", "/done", url.Values{"date": {"2026-12-13"}, "session": {physio}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("ana ticked roy's session: %d", rec.Code)
+	}
+	if rec := call(t, ana, "GET", "/backup.db", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("ana downloaded the database: %d", rec.Code)
+	}
+
+	// Roy's draft can't be edited by ana; ana's own routine works.
+	call(t, roy, "POST", "/routine/draft", url.Values{})
+	dr, _ := draftRoutine(app.db, ownerID)
+	royDraft := strconv.FormatInt(dr.Sessions[0].ID, 10)
+	if rec := call(t, ana, "POST", "/routine/edit/session/"+royDraft, url.Values{"name": {"Hacked"}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("ana edited roy's draft: %d", rec.Code)
+	}
+	call(t, ana, "POST", "/routine/draft", url.Values{})
+	call(t, ana, "POST", "/routine/edit/session/add", url.Values{"kind": {"mobility"}, "name": {"Morning"}})
+	anaDraft, _ := draftRoutine(app.db, anaID)
+	if anaDraft == nil || len(anaDraft.Sessions) != 1 {
+		t.Fatalf("ana's draft: %+v", anaDraft)
+	}
+	ms := strconv.FormatInt(anaDraft.Sessions[0].ID, 10)
+	call(t, ana, "POST", "/routine/edit/session/"+ms+"/quick-add", url.Values{"name": {"Ana's own drill"}})
+	call(t, ana, "POST", "/routine/edit/activate", url.Values{})
+	if body := get(t, ana, "/"); !strings.Contains(body, "Morning") || !strings.Contains(body, "Ana&#39;s own drill") {
+		t.Errorf("ana's routine not on her today page:\n%s", body)
+	}
+	if dr, _ := draftRoutine(app.db, ownerID); dr == nil || dr.Sessions[0].Name == "Hacked" {
+		t.Errorf("roy's draft changed")
+	}
+	// Ana's own exercise isn't in roy's library.
+	lib, _ := libraryExercises(app.db, ownerID, "mobility")
+	for _, e := range lib {
+		if e.Name == "Ana's own drill" {
+			t.Errorf("ana's exercise leaked into roy's library")
+		}
+	}
+	if body := get(t, roy, "/"); !strings.Contains(body, "Lower body") || strings.Contains(body, "Morning") {
+		t.Errorf("roy's today page changed")
 	}
 }
 
@@ -347,16 +472,16 @@ func TestIntervalsSync(t *testing.T) {
 	}))
 	defer srv.Close()
 	app.iv.base = srv.URL
-	h := app.routes()
+	h := as(t, app, ownerID)
 	// Connect from Settings; that syncs straight away.
 	call(t, h, "POST", "/settings/intervals", url.Values{"athlete": {"i423989"}, "key": {"k"}})
-	if !app.iv.Enabled() {
+	if !app.iv.Enabled(ownerID) {
 		t.Fatal("not connected")
 	}
-	if err := app.iv.Sync(t.Context(), "2026-12-06", "2026-12-19"); err != nil {
+	if err := app.iv.Sync(t.Context(), ownerID, "2026-12-06", "2026-12-19"); err != nil {
 		t.Fatal(err)
 	}
-	acts, _ := activitiesBetween(app.db, "2026-12-06", "2026-12-19")
+	acts, _ := activitiesBetween(app.db, ownerID, "2026-12-06", "2026-12-19")
 	if len(acts["2026-12-12"]) != 1 || acts["2026-12-12"][0].Load != 221 {
 		t.Errorf("ride not cached: %+v", acts)
 	}

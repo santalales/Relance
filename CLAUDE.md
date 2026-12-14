@@ -11,6 +11,7 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 - Exercises are grouped by one main muscle only (no secondary muscles).
 - Never lose history when the routine changes: routines are versioned (draft → active → archived); workouts link to the session they were done under; exercise history is per library exercise across routines. Only the draft is editable (`inDraft`).
 - Schema changes go in a new entry in `migrations` (db.go); never edit a released one.
+- Multi-user: every routine, workout, Progress list, intervals.icu cache and setting has a `user_id`; every query filters by the signed-in user (`uid(r)`), and rows reached by id (sessions, items) are checked to be the user's before use. The exercise library is shared (`user_id` NULL) plus each user's own exercises (`visibleTo`). User 1 (`ownerID`) owns pre-accounts data and alone can download `/backup.db`.
 - Front squat stays light (70–80 kg, 3–6 reps) because of his back. Never suggest heavy back squats or deadlifts.
 
 ## Stack and rules
@@ -20,7 +21,7 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 - Weeks run Sunday to Saturday. Dates are stored as `YYYY-MM-DD` strings in local time.
 
 ## Commands
-- `go run .` — run locally on :8080 (no login when `APP_PASSCODE` is empty).
+- `go run .` — run locally on :8080; the first visit creates the first account (no code needed while `SIGNUP_CODE` is empty).
 - `go test ./...` — tests (progression rule, next session, pages, auth).
 - `go build -tags localsqlite` — build against the system libsqlite3 when Go modules can't be downloaded.
 - Deploy: push to `main`; GitHub Actions tests and builds the image to ghcr.io, then on the server `git pull && docker compose pull && docker compose up -d --no-build` (see README). `--no-build` makes compose fail instead of compiling if the server has a stale checkout. Never build on the server: it is a 1 GB AMD micro VM and the SQLite driver doesn't compile in that RAM. The Go version in the Dockerfile must satisfy `go.mod`.

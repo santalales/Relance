@@ -1,0 +1,13 @@
+{{define "content"}}{{with .Data}}
+<form method="post" action="/signup" class="login card">
+  <h1>Create account</h1>
+  {{if .CanSignup}}
+  <label class="field">Name <input name="name" value="{{.Name}}" maxlength="40" autocomplete="username" autocapitalize="none" required autofocus></label>
+  <label class="field">Password <input type="password" name="password" minlength="8" autocomplete="new-password" required></label>
+  {{if .NeedCode}}<label class="field">Sign-up code <input type="password" name="code" autocomplete="off" required></label>{{end}}
+  {{if $.Error}}<p class="error">{{$.Error}}</p>{{end}}
+  <button class="btn primary" type="submit">Create account</button>
+  {{else}}<p class="error">{{$.Error}}</p>{{end}}
+  <p class="sub"><a href="/login">Sign in instead</a></p>
+</form>
+{{end}}{{end}}

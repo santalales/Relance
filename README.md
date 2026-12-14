@@ -22,7 +22,15 @@ go run .             # http://localhost:8080, data in ./data/training.db
 go test ./...
 ```
 
-With no `APP_PASSCODE` the app has no login screen, so only do that on your own machine. A fresh database is seeded with the current programme, the weekly plan and the sessions in `seed/strength-log.csv`.
+The first visit asks you to create an account (no sign-up code is needed locally while `SIGNUP_CODE` is empty and there are no accounts yet). A fresh database is seeded with the current programme, the weekly plan and the sessions in `seed/strength-log.csv`, all owned by that first account.
+
+## Accounts
+
+Each person signs in with a name and password and sees only their own routine, workouts, Progress list, intervals.icu connection and settings. The built-in exercise library is shared; exercises someone adds are theirs.
+
+- **Creating an account** needs the `SIGNUP_CODE` from `.env`. Without one, only the first account can be created.
+- **The first account** (the owner) owns everything that was in the database before accounts existed, and is the only one that can download the whole-database backup.
+- Passwords are stored as PBKDF2-SHA256 hashes; a sign-in lasts 400 days per device. Sign out is in Settings.
 
 ## Progression rule
 
@@ -40,11 +48,11 @@ The server never compiles anything. Every push to `main` makes GitHub Actions ru
 4. **App**:
    ```sh
    git clone <this repo> training && cd training
-   cp .env.example .env && nano .env      # DOMAIN, APP_PASSCODE, APP_SECRET
+   cp .env.example .env && nano .env      # DOMAIN, SIGNUP_CODE
    docker login ghcr.io -u santalales     # once; the password is a GitHub token with only read:packages
    docker compose pull && docker compose up -d --no-build
    ```
-5. **iPhone**: open `https://<your domain>` in Safari, sign in, then Share → Add to Home Screen.
+5. **iPhone**: open `https://<your domain>` in Safari, create your account (with the sign-up code), then Share → Add to Home Screen.
 6. **intervals.icu**: in the app, Settings → Connections, paste your athlete ID and API key.
 
 Update after a change: push to `main`, wait for the **image** workflow to go green on GitHub, then on the server `git pull && docker compose pull && docker compose up -d --no-build`.
@@ -57,11 +65,11 @@ The data is one SQLite file in the `data` volume.
 docker compose exec -T app /training -backup /data/backup.db && docker compose cp app:/data/backup.db ./training-$(date +%F).db
 ```
 
-Signed in, `https://<your domain>/backup.db` downloads a copy too. A daily host cron job running the first command is enough.
+Signed in as the owner, `https://<your domain>/backup.db` downloads a copy too (it holds every account's data). A daily host cron job running the first command is enough.
 
 ## Importing sets
 
-`training -import-csv file.csv` imports rows of `date,session,exercise,set,weight_kg,reps,session_rpe`. The session name is matched to a session of the routine in force on that date (`Upper` matches `Upper body`). Existing workouts are left alone.
+`training -import-csv file.csv [-user name]` imports rows of `date,session,exercise,set,weight_kg,reps,session_rpe` into one account (the first account by default). The session name is matched to a session of that account's routine in force on that date (`Upper` matches `Upper body`). Existing workouts are left alone.
 
 ## Layout
 
@@ -76,6 +84,6 @@ Signed in, `https://<your domain>/backup.db` downloads a copy too. A daily host 
 | `routine.go` | routine versions (draft, active, archived) and the builder |
 | `settings.go` | theme, Progress exercises, connections |
 | `chart.go` | server-side SVG chart |
-| `auth.go` | passcode login, signed cookie |
+| `auth.go` | accounts: sign-up, sign-in, sign-out |
 | `templates/`, `static/` | HTML, CSS, JS, manifest, service worker, icons |
 | `driver_local.go` | dev-only SQLite driver over the system libsqlite3 (`-tags localsqlite`) |

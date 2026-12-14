@@ -144,13 +144,13 @@ type NextGym struct {
 // Sessions planned N times a week are due any day while the week's count is
 // below N. Workouts are counted by session name, so a routine change
 // mid-week keeps the count.
-func nextGym(db *sql.DB, r *Routine, today time.Time) (*NextGym, error) {
+func nextGym(db *sql.DB, uid int64, r *Routine, today time.Time) (*NextGym, error) {
 	gym := r.Of("gym")
 	if len(gym) == 0 {
 		return nil, nil
 	}
 	ws := weekStart(today)
-	logged, err := workoutsBetween(db, ws.Format(dateFmt), ws.AddDate(0, 0, 13).Format(dateFmt))
+	logged, err := workoutsBetween(db, uid, ws.Format(dateFmt), ws.AddDate(0, 0, 13).Format(dateFmt))
 	if err != nil {
 		return nil, err
 	}
