@@ -18,7 +18,7 @@ import (
 
 // assetVersion busts browser caches when static files change
 // (keep static/sw.js in step).
-const assetVersion = "4"
+const assetVersion = "5"
 
 type page struct {
 	Title string
@@ -299,101 +299,6 @@ func (a *App) handleLogSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, dayURL(date), http.StatusSeeOther)
-}
-
-// --- Progress ---
-
-type progressOpt struct {
-	ID       int64
-	Name     string
-	Selected bool
-	Group    string
-}
-
-type progressRow struct {
-	Date, Sets string
-}
-
-type progressData struct {
-	Options  []progressOpt
-	Name     string
-	Chart    template.HTML
-	Best     string
-	Sessions []progressRow
-}
-
-func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
-	u := uid(r)
-	list, err := progressList(a.db, u)
-	if err != nil {
-		a.fail(w, err)
-		return
-	}
-	data := progressData{}
-	if len(list) == 0 {
-		a.render(w, r, "progress", page{Title: "Progress", Tab: "progress", Data: data})
-		return
-	}
-	sel := list[0]
-	if id, err := strconv.ParseInt(r.FormValue("ex"), 10, 64); err == nil {
-		for _, e := range list {
-			if e.ID == id {
-				sel = e
-			}
-		}
-	}
-	data.Name = sel.Name
-	for _, e := range list {
-		data.Options = append(data.Options, progressOpt{ID: e.ID, Name: e.Name, Selected: e.ID == sel.ID})
-	}
-	h, err := history(a.db, u, sel.ID, "")
-	if err != nil {
-		a.fail(w, err)
-		return
-	}
-	useKg := false
-	for _, l := range h {
-		for _, s := range l.Sets {
-			if s.Kg > 0 {
-				useKg = true
-			}
-		}
-	}
-	var pts []point
-	bestKg, bestReps, bestDate := -1.0, 0, ""
-	for _, l := range h {
-		top := l.Sets[0]
-		for _, s := range l.Sets {
-			if s.Kg > top.Kg || (s.Kg == top.Kg && s.Reps > top.Reps) {
-				top = s
-			}
-		}
-		d, _ := time.ParseInLocation(dateFmt, l.Date, a.loc)
-		y, label := top.Kg, kg(top.Kg)+"×"+strconv.Itoa(top.Reps)
-		if !useKg {
-			y, label = float64(top.Reps), strconv.Itoa(top.Reps)
-		}
-		pts = append(pts, point{Date: d, Y: y, Label: label})
-		if top.Kg > bestKg || (top.Kg == bestKg && top.Reps > bestReps) {
-			bestKg, bestReps, bestDate = top.Kg, top.Reps, d.Format("2 Jan")
-		}
-	}
-	unit := "kg"
-	if !useKg {
-		unit = "reps"
-	}
-	data.Chart = lineChart(pts, unit)
-	if bestDate != "" {
-		data.Best = fmt.Sprintf("Best set: %s × %d (%s)", kg(bestKg), bestReps, bestDate)
-		if !useKg {
-			data.Best = fmt.Sprintf("Best set: %d reps (%s)", bestReps, bestDate)
-		}
-	}
-	for i := len(h) - 1; i >= 0 && len(data.Sessions) < 8; i-- {
-		d, _ := time.ParseInLocation(dateFmt, h[i].Date, a.loc)
-		data.Sessions = append(data.Sessions, progressRow{Date: d.Format("Mon 2 Jan"), Sets: setsText(h[i].Sets)})
-	}
-	a.render(w, r, "progress", page{Title: "Progress", Tab: "progress", Data: data})
 }
 
 // --- Backup ---

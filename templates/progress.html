@@ -8,12 +8,20 @@
   </select>
   <noscript><button class="btn" type="submit">Show</button></noscript>
 </form>
-<section class="card">
-  <h2>{{.Name}}</h2>
-  {{if .Chart}}<div class="chartbox">{{.Chart}}</div><p class="muted">{{.Best}}</p>{{else}}<p class="muted">Nothing logged yet.</p>{{end}}
-</section>
-{{if .Sessions}}<section class="card">
-  <table class="list">{{range .Sessions}}<tr><td>{{.Date}}</td><td>{{.Sets}}</td></tr>{{end}}</table>
+{{if .Logged}}
+{{if .Strength}}<section class="card">
+  <h2>Estimated 1RM</h2>
+  <div class="chartbox">{{.Strength}}</div>
+  <p class="sub">{{.StrengthNote}}</p>
 </section>{{end}}
+{{if .Volume}}<section class="card">
+  <h2>Volume</h2>
+  <div class="chartbox">{{.Volume}}</div>
+  <p class="sub">{{.VolumeNote}}</p>
+</section>{{end}}
+<section class="card">
+  <table class="list">{{range .Sessions}}<tr><td>{{.Date}}</td><td>{{.Sets}}</td></tr>{{end}}</table>
+</section>
+{{else}}<section class="card"><h2>{{.Name}}</h2><p class="muted">Nothing logged yet.</p></section>{{end}}
 {{else}}<section class="card"><p class="muted">No exercises chosen. <a href="/settings#progress">Add some</a>.</p></section>{{end}}
 {{end}}{{end}}

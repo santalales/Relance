@@ -13,6 +13,7 @@ type point struct {
 	Date  time.Time
 	Y     float64
 	Label string
+	Title string // more detail on hover
 }
 
 // niceTicks returns about n round tick values covering lo..hi.
@@ -37,7 +38,7 @@ func niceTicks(lo, hi float64, n int) []float64 {
 }
 
 // lineChart draws a small responsive SVG: one line, labelled points.
-func lineChart(pts []point, unit string) template.HTML {
+func lineChart(pts []point, unit, title string) template.HTML {
 	const W, H = 360.0, 210.0
 	const ml, mr, mt, mb = 36.0, 18.0, 22.0, 24.0
 	if len(pts) == 0 {
@@ -47,7 +48,7 @@ func lineChart(pts []point, unit string) template.HTML {
 	for _, p := range pts {
 		lo, hi = math.Min(lo, p.Y), math.Max(hi, p.Y)
 	}
-	pad := math.Max((hi-lo)*0.25, 2.5)
+	pad := math.Max((hi-lo)*0.25, math.Max(hi*0.03, 2.5))
 	ticks := niceTicks(math.Max(0, lo-pad), hi+pad, 4)
 	y0, y1 := ticks[0], ticks[len(ticks)-1]
 	t0, t1 := pts[0].Date, pts[len(pts)-1].Date
@@ -61,7 +62,7 @@ func lineChart(pts []point, unit string) template.HTML {
 	y := func(v float64) float64 { return mt + (H-mt-mb)*(1-(v-y0)/(y1-y0)) }
 
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg class="chart" viewBox="0 0 %g %g" role="img" aria-label="%s">`, W, H, html.EscapeString("Heaviest set per session, "+unit))
+	fmt.Fprintf(&b, `<svg class="chart" viewBox="0 0 %g %g" role="img" aria-label="%s">`, W, H, html.EscapeString(title+", "+unit))
 	for _, t := range ticks {
 		fmt.Fprintf(&b, `<line class="grid" x1="%g" x2="%g" y1="%.1f" y2="%.1f"/>`, ml, W-mr, y(t), y(t))
 		fmt.Fprintf(&b, `<text class="tick" x="%g" y="%.1f" text-anchor="end" dy="0.32em">%s</text>`, ml-6, y(t), kg(t))
@@ -99,7 +100,7 @@ func lineChart(pts []point, unit string) template.HTML {
 		labelEvery = int(math.Ceil(float64(len(pts)) / 8))
 	}
 	for i, p := range pts {
-		fmt.Fprintf(&b, `<circle class="dot" cx="%.1f" cy="%.1f" r="3.5"><title>%s</title></circle>`, x(p.Date), y(p.Y), html.EscapeString(p.Date.Format("Mon 2 Jan")+": "+p.Label))
+		fmt.Fprintf(&b, `<circle class="dot" cx="%.1f" cy="%.1f" r="3.5"><title>%s</title></circle>`, x(p.Date), y(p.Y), html.EscapeString(strings.TrimSuffix(p.Date.Format("Mon 2 Jan")+": "+p.Label+" · "+p.Title, " · ")))
 		if i%labelEvery == 0 || i == len(pts)-1 {
 			fmt.Fprintf(&b, `<text class="val" x="%.1f" y="%.1f" text-anchor="middle">%s</text>`, x(p.Date), y(p.Y)-9, html.EscapeString(p.Label))
 		}

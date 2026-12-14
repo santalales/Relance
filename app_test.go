@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -584,4 +585,19 @@ func mustUser(t *testing.T, app *App, name string) int64 {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestProgressMeasures(t *testing.T) {
+	cases := []struct {
+		s    SetRec
+		want float64
+	}{{SetRec{Kg: 100, Reps: 1}, 100}, {SetRec{Kg: 75, Reps: 6}, 90}, {SetRec{Kg: 60, Reps: 10}, 80}, {SetRec{Kg: 50, Reps: 12}, 0}, {SetRec{Kg: 0, Reps: 8}, 0}}
+	for _, c := range cases {
+		if got := e1RM(c.s); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("e1RM(%+v) = %v, want %v", c.s, got, c.want)
+		}
+	}
+	if load, reps := volumeLoad([]SetRec{{1, 70, 6}, {2, 70, 6}, {3, 70, 5}}); load != 1190 || reps != 17 {
+		t.Errorf("volume: %v %d", load, reps)
+	}
 }

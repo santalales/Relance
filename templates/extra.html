@@ -5,7 +5,7 @@
   <input type="hidden" name="date" value="{{.Date}}">
   <p class="muted small">{{.DateLabel}}</p>
   <label class="field">Name <input name="name" placeholder="e.g. Hotel gym" autocomplete="off"></label>
-  <div class="seg" role="radiogroup" aria-label="Type">
+  <div class="seg two" role="radiogroup" aria-label="Type">
     {{range $i, $k := .Kinds}}<label><input type="radio" name="kind" value="{{$k.Key}}"{{if eq $i 0}} checked{{end}}><span>{{$k.Label}}</span></label>{{end}}
   </div>
   <div class="seg two" role="radiogroup" aria-label="How to log it">

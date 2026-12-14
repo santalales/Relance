@@ -74,3 +74,42 @@ func insertFixture(db *sql.DB) error {
 	}
 	return nil
 }
+
+// TestDemoDB writes a database to look at the app with (DEMO_DB=path go test -run DemoDB).
+func TestDemoDB(t *testing.T) {
+	path := os.Getenv("DEMO_DB")
+	if path == "" {
+		t.Skip("set DEMO_DB")
+	}
+	db, err := openDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed(db); err != nil {
+		t.Fatal(err)
+	}
+	seedFixture(t, db)
+	if _, err := createUser(db, "roy", "password1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []struct {
+		id, date, typ, name string
+		mov, load           int
+		dist                float64
+	}{
+		{"i1", "2026-12-12", "Ride", "Morning Ride", 12067, 221, 98816}, {"i2", "2026-12-09", "Ride", "Z2", 5400, 70, 48000},
+		{"i3", "2026-12-14", "Run", "Easy run", 2400, 30, 6200}, {"i4", "2026-12-05", "Ride", "Group ride", 10800, 180, 90000},
+	} {
+		if _, err := db.Exec(`INSERT INTO activities (user_id, id, date, type, name, moving_s, load, distance_m, np_watts, avg_hr, intensity) VALUES (1,?,?,?,?,?,?,?,230,140,78)`,
+			a.id, a.date, a.typ, a.name, a.mov, a.load, a.dist); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO events (user_id, id, date, type, name, moving_s, load) VALUES (1,'e1','2026-12-16','Ride','DROPS Z4 4x5',4500,70)`); err != nil {
+		t.Fatal(err)
+	}
+}

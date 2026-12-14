@@ -5,11 +5,15 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 ## What matters to Roy
 - Fast and minimal. No extra panels, summaries or numbers he didn't ask for. iPhone home-screen web app first.
 - Open source and free hosting only.
-- The routine is split by kind (gym, mobility — physio counts as mobility —, stretch, foam), each with a times-a-week goal (`routine_kinds`). Each kind has workouts (sessions) of exercises, typed or picked from the library, done N times a week or on days. The editor is three pages: overview (goal per kind) → kind (workouts + counts) → workout (exercises). Keep it that way: no long single page. Non-gym lists are ticked done per day (a workout row without sets). Gym and physio are separate, even on gym days.
-- "Next gym session" shows only the nearest session still to do (overdue first, then planned days, then "any day" sessions).
-- Progress: one chart for the exercise picked from a list. The list is managed in Settings (chips to remove, search + category filter to add); defaults are Bench Press, Deadlift, Back Squat, Overhead Press, Pull-up.
+- The routine is split by kind (gym, mobility — physio counts as mobility —, stretch, foam), each with a times-a-week goal (`routine_kinds`). Each kind has workouts (sessions) of exercises, typed or picked from the library, done N times a week or on days. The editor is three pages: overview (goal per kind) → kind (workouts + counts) → workout (exercises). Keep it that way: no long single page. Each workout has a `mode`: `tick` (tapped done, a workout row without sets) or `sets` (weight and reps), chosen when it is created; defaults are sets for gym, tick for the rest. Gym and physio are separate, even on gym days.
+- A tracking app, not a coach: no targets, progression suggestions or "why" hints. A new log starts from last time's sets.
+- Today is the day page (`/?date=`, ‹ › and swipe). It shows only that day: what was done, what is planned, and a day-planned workout missed earlier this week. Never a later day's workout. "Log another workout" logs any routine workout, or an extra one (`sessions.extra`: filed under the routine in force that day, never scheduled, edited in the editor or copied to a draft).
+- Week tab is a calendar grid (four weeks, rows of seven days, like intervals.icu). A day cell only opens the day page: nothing is ticked from the calendar.
+- No starting routine: a fresh database has only the exercise library. The sample routine and history live in the tests (`fixture_test.go`).
+- Rides and runs: more detail on `/activity/{id}`, from the synced `activities` columns; a complement to intervals.icu, not a copy.
+- Progress: for the exercise picked from a list, estimated 1RM (Epley, sets of 1–10 reps only) and volume load (Σ kg × reps; total reps for bodyweight). Keep the formulas grounded in the literature cited in README. The list is managed in Settings (chips to remove, search + category filter to add); defaults are Bench Press, Deadlift, Back Squat, Overhead Press, Pull-up.
 - Exercises are grouped by one main muscle only (no secondary muscles).
-- Never lose history when the routine changes: routines are versioned (draft → active → archived); workouts link to the session they were done under; exercise history is per library exercise across routines. Only the draft is editable (`inDraft`).
+- Never lose history when the routine changes: routines are versioned (draft → active → archived; "Use again" copies an archived one into the draft); workouts link to the session they were done under; exercise history is per library exercise across routines. Only the draft is editable (`inDraft`).
 - Schema changes go in a new entry in `migrations` (db.go); never edit a released one.
 - Multi-user: every routine, workout, Progress list, intervals.icu cache and setting has a `user_id`; every query filters by the signed-in user (`uid(r)`), and rows reached by id (sessions, items) are checked to be the user's before use. The exercise library is shared (`user_id` NULL) plus each user's own exercises (`visibleTo`). User 1 (`ownerID`) owns pre-accounts data and alone can download `/backup.db`.
 - Front squat stays light (70–80 kg, 3–6 reps) because of his back. Never suggest heavy back squats or deadlifts.
@@ -22,6 +26,6 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 
 ## Commands
 - `go run .` — run locally on :8080; the first visit creates the first account (no code needed while `SIGNUP_CODE` is empty).
-- `go test ./...` — tests (progression rule, next session, pages, auth).
+- `go test ./...` — tests (due workouts, pages, extras, routine versions, progress measures, auth); `DEMO_DB=path go test -run DemoDB` writes a database with sample data to look at.
 - `go build -tags localsqlite` — build against the system libsqlite3 when Go modules can't be downloaded.
 - Deploy: push to `main`; GitHub Actions tests and builds the image to ghcr.io, then on the server `git pull && docker compose pull && docker compose up -d --no-build` (see README). `--no-build` makes compose fail instead of compiling if the server has a stale checkout. Never build on the server: it is a 1 GB AMD micro VM and the SQLite driver doesn't compile in that RAM. The Go version in the Dockerfile must satisfy `go.mod`.

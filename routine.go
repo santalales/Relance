@@ -769,12 +769,12 @@ type pickEx struct {
 
 type pickData struct {
 	Back, Action, NewAction string
-	SessionName string
-	Gym         bool
-	Groups      []pickGroup
-	Muscles     []string
-	Steps       []string
-	NewName     string
+	SessionName             string
+	Gym                     bool
+	Groups                  []pickGroup
+	Muscles                 []string
+	Steps                   []string
+	NewName                 string
 }
 
 func (a *App) handlePicker(w http.ResponseWriter, r *http.Request, id int64) error {

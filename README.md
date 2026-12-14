@@ -2,16 +2,18 @@
 
 A small, fast personal training tracker that installs on an iPhone home screen.
 
-- **Today**: tick each mobility, stretch or foam-roller routine with one tap, and see the next gym session with a target for every exercise.
-- **Log**: a gym session form pre-filled with the targets; change what differs and save.
-- **Week**: Sunday to Saturday, like the intervals.icu calendar: rides (done and planned) from intervals.icu, gym sessions and recovery ticks, against the weekly plan.
-- **Progress**: pick an exercise and see its heaviest set per session over time. The list starts as Bench Press, Deadlift, Back Squat, Overhead Press and Pull-up; change it in Settings.
-- **Routine**: edited in three short steps. 1) How many times a week for each type: Gym, Mobility (physio included), Stretching, Foam rolling. 2) Tap a type to list its workouts and how often each happens (one workout can happen twice a week). 3) Tap a workout for its exercises: type one or pick from the library; gym exercises have sets, target reps and an optional weight cap, the others a free amount such as "3 × 12". A workout can also be pinned to days instead of a count.
+- **Today** (a page for any day: ‹ › or swipe): rides and runs, workouts done with their sets, and what is planned that day (plus a day-planned workout missed earlier in the week). Tap-when-done lists tick with one tap. "Log another workout" logs any workout of the routine, or a new one, on that day.
+- **Log**: a workout's exercises set by set, starting from what was done last time; change what differs and save. Tracking only: no targets or suggestions.
+- **Calendar** (the Week tab): four weeks as rows of seven days, like intervals.icu: rides and runs (done and planned), workouts and ticks, with a summary under each week. Tap a day to open it; tap a ride to see its power, heart rate, elevation and so on.
+- **Progress**: pick an exercise and see its estimated 1RM (Epley, from sets of 1–10 reps) and volume load (sets × reps × kg) per session. The list starts as Bench Press, Deadlift, Back Squat, Overhead Press and Pull-up; change it in Settings.
+- **Routine**: edited in three short steps. 1) How many times a week for each type: Gym, Mobility (physio included), Stretching, Foam rolling. 2) Tap a type to list its workouts and how often each happens (one workout can happen twice a week). 3) Tap a workout for its exercises: type one or pick from the library. Each workout is either tapped done or logged with sets and reps (planned sets × reps, or a free amount such as "3 × 12" for tap-when-done lists). A workout can also be pinned to days instead of a count.
 - **Settings**: light, dark or system theme; the Progress list (tap to remove, search or filter by category to add); connections (intervals.icu now, Strava and Garmin later); backup download.
 
 ## Routine changes keep your history
 
-A routine is never changed once it's in use. "Edit routine" works on a copy; "Save and use from today" archives the old version (with an end date) and starts the new one. Workouts stay linked to the session they were done under, so old weeks still show what was planned then, and an exercise's history (and its next target) carries over to any routine that includes it.
+A routine is never changed once it's in use. "Edit routine" works on a copy; "Save and use from today" archives the old version (with an end date) and starts the new one. Workouts stay linked to the session they were done under, so old weeks still show what was planned then, and an exercise's history carries over to any routine that includes it. "Use again" on a previous routine opens a copy of it to check and save from today.
+
+A workout done outside the plan is kept as an *extra* session of the routine in force that day: it has its own name, type and exercises, but is never scheduled or copied into a new routine.
 
 Stack: Go (standard library HTTP server and HTML templates), SQLite (`modernc.org/sqlite`, pure Go), plain CSS and ~50 lines of JavaScript, a web app manifest and a service worker. Caddy adds HTTPS. Everything is open source; one binary and one database file.
 
@@ -22,7 +24,7 @@ go run .             # http://localhost:8080, data in ./data/training.db
 go test ./...
 ```
 
-The first visit asks you to create an account (no sign-up code is needed locally while `SIGNUP_CODE` is empty and there are no accounts yet). A fresh database is seeded with the current programme, the weekly plan and the sessions in `seed/strength-log.csv`, all owned by that first account.
+The first visit asks you to create an account (no sign-up code is needed locally while `SIGNUP_CODE` is empty and there are no accounts yet). A fresh database has the exercise library but no routine: build one under Routine. (`seed/strength-log.csv` is the test history; `go test` uses it with a sample routine.)
 
 ## Accounts
 
@@ -32,9 +34,10 @@ Each person signs in with a name and password and sees only their own routine, w
 - **The first account** (the owner) owns everything that was in the database before accounts existed, and is the only one that can download the whole-database backup.
 - Passwords are stored as PBKDF2-SHA256 hashes; a sign-in lasts 400 days per device. Sign out is in Settings.
 
-## Progression rule
+## Progress charts
 
-For each exercise in a session: keep the weight until every set reaches the target reps, then add the exercise's weight step (2.5 kg by default, 2 kg on dumbbells, 1.25 kg on cables), never above the optional max kg. Bodyweight lifts add a rep instead.
+- **Estimated 1RM**: the best set of each session by the Epley equation, kg × (1 + reps/30). Only sets of 1 to 10 reps count, since prediction equations lose accuracy above 10 (Reynolds, Gordon & Robergs 2006, JSCR 20(3); LeSuer et al. 1997, JSCR 11(4)). The equations assume a set taken to failure, so a set stopped short gives a conservative value.
+- **Volume**: volume load, the sum of kg × reps over the session's sets, a practical measure of resistance-training work (McBride et al. 2009, JSCR 23(1); Scott et al. 2016, Sports Med 46(5)). Bodyweight exercises show total reps instead.
 
 ## Deploy (free, always on)
 
@@ -76,9 +79,14 @@ Signed in as the owner, `https://<your domain>/backup.db` downloads a copy too (
 | File | What it does |
 |---|---|
 | `main.go` | config, startup, flags |
-| `db.go` | migrations, exercise library, seed routine, CSV import |
+| `db.go` | migrations, exercise library, CSV import |
 | `store.go` | queries |
-| `progression.go` | next-target rule, next gym session |
+| `format.go` | weights, sets, weeks |
+| `day.go` | the day page (Today) and what is due |
+| `calendar.go` | the calendar |
+| `extra.go` | workouts done outside the plan |
+| `activity.go` | ride and run detail |
+| `progress.go` | estimated 1RM and volume |
 | `intervals.go` | intervals.icu sync into a local cache (every 10 min) |
 | `handlers.go` | routes and pages |
 | `routine.go` | routine versions (draft, active, archived) and the builder |
