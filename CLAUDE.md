@@ -23,4 +23,4 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 - `go run .` — run locally on :8080 (no login when `APP_PASSCODE` is empty).
 - `go test ./...` — tests (progression rule, next session, pages, auth).
 - `go build -tags localsqlite` — build against the system libsqlite3 when Go modules can't be downloaded.
-- Deploy: push to `main`; GitHub Actions tests and builds the image to ghcr.io, then on the server `git pull && docker compose pull && docker compose up -d` (see README). Never build on the server: it is a 1 GB AMD micro VM and the SQLite driver doesn't compile in that RAM. The Go version in the Dockerfile must satisfy `go.mod`.
+- Deploy: push to `main`; GitHub Actions tests and builds the image to ghcr.io, then on the server `git pull && docker compose pull && docker compose up -d --no-build` (see README). `--no-build` makes compose fail instead of compiling if the server has a stale checkout. Never build on the server: it is a 1 GB AMD micro VM and the SQLite driver doesn't compile in that RAM. The Go version in the Dockerfile must satisfy `go.mod`.

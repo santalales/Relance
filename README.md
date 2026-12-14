@@ -42,12 +42,12 @@ The server never compiles anything. Every push to `main` makes GitHub Actions ru
    git clone <this repo> training && cd training
    cp .env.example .env && nano .env      # DOMAIN, APP_PASSCODE, APP_SECRET
    docker login ghcr.io -u santalales     # once; the password is a GitHub token with only read:packages
-   docker compose pull && docker compose up -d
+   docker compose pull && docker compose up -d --no-build
    ```
 5. **iPhone**: open `https://<your domain>` in Safari, sign in, then Share → Add to Home Screen.
 6. **intervals.icu**: in the app, Settings → Connections, paste your athlete ID and API key.
 
-Update after a change: push to `main`, wait for the **image** workflow to go green on GitHub, then on the server `git pull && docker compose pull && docker compose up -d`.
+Update after a change: push to `main`, wait for the **image** workflow to go green on GitHub, then on the server `git pull && docker compose pull && docker compose up -d --no-build`.
 
 ## Backups
 
