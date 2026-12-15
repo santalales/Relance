@@ -44,7 +44,7 @@
 {{define "tickcard"}}<section class="card fold tcard{{if .Done}} done{{end}}">
   <div class="row fhead">
     <button type="button" class="ftoggle" aria-expanded="false" aria-controls="t{{.SessionID}}"><span><h2>{{.Label}}</h2><span class="sub">{{if .Target}}{{.Count}}/{{.Target}} this week{{if .Planned}} · planned{{end}}{{else}}extra{{end}}{{if .Changed}} · changed{{end}}</span></span><i class="chev" aria-hidden="true"></i></button>
-    <button type="button" class="tickbtn{{if .Done}} on{{end}}"{{if .CanTick}} data-date="{{.Date}}" data-session="{{.SessionID}}" data-reload{{else}} disabled{{end}} aria-pressed="{{if .Done}}true{{else}}false{{end}}" aria-label="{{.Label}} done"></button>
+    <button type="button" class="tickbtn{{if .Done}} on{{end}}"{{if .CanTick}} data-date="{{.Date}}" data-session="{{.SessionID}}" data-reload data-undo="Mark {{.Label}} as not done?{{if .Changed}} That day's changes are removed too.{{end}}"{{else}} disabled{{end}} aria-pressed="{{if .Done}}true{{else}}false{{end}}" aria-label="{{.Label}} done"></button>
   </div>
   <div class="fbody" id="t{{.SessionID}}">
     {{if .Items}}<ul class="plain">{{range .Items}}<li><span>{{.Name}}</span><span class="muted">{{.Sets}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No exercises.</p>{{end}}

@@ -6,6 +6,7 @@
     const btn = ev.target.closest("[data-session]");
     if (!btn || btn.disabled) return;
     const on = btn.getAttribute("aria-pressed") !== "true";
+    if (!on && btn.dataset.undo && !window.confirm(btn.dataset.undo)) return; // unticking asks first
     const set = (v) => {
       btn.classList.toggle("on", v);
       btn.setAttribute("aria-pressed", String(v));
