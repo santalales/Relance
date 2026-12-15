@@ -258,6 +258,7 @@ a.act[href] span:first-child { color: var(--accent); }
   .tabs { top: 0; right: auto; width: calc(env(safe-area-inset-left) + 84px); flex-direction: column; justify-content: center;
     border-top: 0; border-right: 1px solid var(--line); padding: 0 0 0 env(safe-area-inset-left); }
   .tabs a { flex: none; height: 52px; }
+  .tabs .brand { display: none; }
   .sticky { bottom: 8px; }
 }
 @media (min-width: 900px), (orientation: landscape) and (max-height: 520px) {

@@ -6,11 +6,10 @@
 </header>
 {{if not .IsToday}}<p class="center"><a href="/">Back to today</a></p>{{end}}
 
-{{if .NoRoutine}}<section class="card"><p>No routine yet.</p><a class="btn primary" href="/routine">Create your routine</a></section>{{end}}
-
 {{/* What is left comes first; on a wide screen it is the left column, what was done the right. */}}
 <div class="cols">
 <section class="col" aria-label="To do">
+  {{if .NoRoutine}}<p class="muted">No routine yet.</p><a class="btn primary" href="/routine">Create your routine</a>{{end}}
   {{if and .HasTodo .HasDone}}<h3 class="sect">{{if .IsPast}}Not done{{else}}To do{{end}}</h3>{{end}}
   {{$todoActs := false}}{{range .Acts}}{{if .Planned}}{{$todoActs = true}}{{end}}{{end}}
   {{if $todoActs}}<section class="card">{{range .Acts}}{{if .Planned}}{{template "act" .}}{{end}}{{end}}</section>{{end}}
