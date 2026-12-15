@@ -8,8 +8,8 @@ Relance is a strength and conditioning tracker for cyclists: the gym, mobility, 
 
 - A custom, abstract capital R.
 - It expresses a relance: a powerful, flowing movement that gathers force and releases into acceleration. The curves are energetic and directional, as if the mark is moving forward, left to right.
-- It carries a second meaning in its own shape, the way the best letter marks do (see Hevy below).
-- One fluid motion
+- It carries a second meaning in its own shape, the way the best letter marks do (see Hevy below): the leg of the R sweeps down and forward like a rider's leg driving through the pedal stroke, and ends just above a pedal.
+- One fluid motion: the main stroke runs from a fine tail at the top left, over and around the bowl, and down into the leg. A slim curved stroke on the left suggests the stem, and a short bar under the leg is the pedal.
 - Simple enough to read at home-screen size (60 px) and as a favicon, and recognizable without the wordmark.
 
 ## Influences
