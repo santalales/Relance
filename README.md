@@ -59,7 +59,22 @@ The server never compiles anything. Every push to `main` makes GitHub Actions ru
 5. **iPhone**: open `https://<your domain>` in Safari, create your account (with the sign-up code), then Share → Add to Home Screen.
 6. **intervals.icu**: in the app, Settings → Connections, paste your athlete ID and API key.
 
-Update after a change: push to `main`, wait for the **image** workflow to go green on GitHub, then on the server `git pull && docker compose pull && docker compose up -d --no-build`.
+Update after a change: push to `main`. Once the automatic updates below are set up, the server updates itself when the **image** workflow goes green. Without them, run `./deploy.sh` on the server (it pulls the code and image and restarts the app).
+
+### Automatic updates
+
+After the image is built, the workflow's `deploy` job connects to the server over SSH and runs `deploy.sh`. Its key can do nothing else: the server's `authorized_keys` forces that one command. Until the secrets below exist, the job is skipped. One-time setup, on the server:
+
+```sh
+cd ~/training && git pull                 # gets deploy.sh
+ssh-keygen -t ed25519 -N '' -C github-deploy -f ~/deploy_key
+echo "command=\"$HOME/training/deploy.sh\",restrict $(cat ~/deploy_key.pub)" >> ~/.ssh/authorized_keys
+cat ~/deploy_key                          # → secret DEPLOY_KEY
+echo "$(grep ^DOMAIN= .env | cut -d= -f2) $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"   # → secret DEPLOY_KNOWN_HOSTS
+rm ~/deploy_key ~/deploy_key.pub
+```
+
+Then on GitHub, Settings → Secrets and variables → Actions, add four repository secrets: `DEPLOY_HOST` (the domain), `DEPLOY_USER` (the server user, e.g. `ubuntu`), `DEPLOY_KEY` and `DEPLOY_KNOWN_HOSTS` (the two outputs above). Port 22 must stay open in the VM's security list, as it is by default.
 
 ## Backups
 
