@@ -17,7 +17,7 @@ Loaded from CLAUDE.md. What each part of the app does. How it looks is in `ui.md
 - "Log a workout" opens `/extra`: first a form for a new workout, then a dropdown of the routine's workouts not yet done that day (filed under the routine in force that day, never scheduled, edited in the editor or copied to a draft).
 
 ## Tap-when-done workouts
-- A tap on the done button marks done as planned (no `workout_items` rows).
+- A tap on the card's Log button marks done as planned (no `workout_items` rows); it turns into a green Done.
 - "Change" in the opened card opens `/list/{id}?date=`: that day's exercises with an amount each, ✕ to remove, a dropdown to add; Save marks it done with exactly that list (`workout_items`).
 - Unticking asks first ("Mark … as not done?") and deletes the workout and its items.
 

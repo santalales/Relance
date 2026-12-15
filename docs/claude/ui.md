@@ -16,12 +16,11 @@ Loaded from CLAUDE.md. Rules for appearance, layout and interaction. What each s
 ## Buttons and empty states
 - One filled (`.primary`, blue) button per screen: the most likely action. Other actions are plain (`.btn`, outlined) or tonal (`.tonal`, light blue tint with blue label). Differentiate by style, not size (Apple HIG, Buttons).
 - Empty states are a small centred block: one short line, then its action(s) (NN/g, empty states). On Today with no routine: "No routine yet.", "Create your routine" (filled), "Log a workout" (plain).
-- Day page: "Log a workout" is the filled button at the end of the to-do column, except in the no-routine empty state above. A workout card's "Log" button is tonal.
-- The done button on a tap-when-done workout is a square with rounded corners.
-- Every day-page card head ends in the same fixed-width action slot (Log button, done square, or empty when done), so the open/close chevrons line up down the page.
+- Day page: "Log a workout" is the filled button at the end of the to-do column, except in the no-routine empty state above.
+- Every workout card ends in the same 64px button, so the open/close chevrons line up down the page: tonal "Log" while to do, green "Done" once done. One design for both kinds: on a gym (sets) card Log opens the log form and Done opens what was logged; on a tap-when-done card Log marks it done at once and Done asks before unmarking.
 
 ## Screens
-- Day page: each workout is its own card, closed by default (name, status, and the done button or a Log button); tapping it opens its exercises and actions. On wide screens "To do" / "Not done" is the left column and "Done" the right.
+- Day page: each workout is its own card, closed by default (name, status, and its Log or Done button); tapping it opens its exercises and actions. On wide screens "To do" / "Not done" is the left column and "Done" the right.
 - Week tab: one week only, in the app's own style: never a month, and not a copy of intervals.icu's calendar.
 - Routine editor: three pages (overview → kind → workout). Keep it that way: no long single page.
 - Progress chart: one chart, never two y-axes. With both lines on, each is indexed to its first session (% change) with its real latest value labelled at its end; one line alone uses its own unit. Chips above the chart show/hide each line. Colours are picked in Settings from `chartColors` (validated palette), never the same for both. Identity never by colour alone: 1RM solid with round dots, volume dashed with square dots.
