@@ -36,6 +36,7 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 
 ## Git
 - Branch names are short and say what the work is (e.g. `day-page-cards`), never generated ones. Merge into `main` only when Roy says so, then delete the branch (local and on GitHub).
+- `brand-identity` is a long-lived branch for brand updates: never delete it after merging.
 
 ## Commands
 - `go run .` — run locally on :8080; the first visit creates the first account (no code needed while `SIGNUP_CODE` is empty).
