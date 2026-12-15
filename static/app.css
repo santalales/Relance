@@ -46,7 +46,7 @@ h2 { font-size: 17px; margin: 0; font-weight: 600; }
 
 /* Day: a card per list, with its done button */
 
-.tickbtn { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line); background: transparent; display: grid; place-items: center; cursor: pointer; transition: background .12s, border-color .12s; }
+.tickbtn { touch-action: manipulation; flex: none; width: 42px; height: 42px; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--muted) 55%, transparent); background: transparent; display: grid; place-items: center; cursor: pointer; transition: background .12s, border-color .12s; }
 .tickbtn.on { background: var(--ok); border-color: var(--ok); }
 .tickbtn.on::after { content: ""; width: 11px; height: 19px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
 .tickbtn:disabled { cursor: default; opacity: .6; }

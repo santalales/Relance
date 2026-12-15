@@ -12,8 +12,7 @@ import (
 // --- A tap-when-done workout with that day's changes ---
 //
 // A tap marks the workout done as planned (no workout_items rows). The
-// change page (long press or right-click on the done button, or "Change"
-// in the opened card) saves the exercises and amounts actually done that
+// change page ("Change" in the opened card) saves the exercises and amounts actually done that
 // day. The routine never changes from here.
 
 func listURL(sessionID int64, date string) string {

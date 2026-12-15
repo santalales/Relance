@@ -713,8 +713,8 @@ func TestListChanges(t *testing.T) {
 	if body := get(t, h, path); !strings.Contains(body, "Crab walk with band") || !strings.Contains(body, `value="3 × 20"`) {
 		t.Fatalf("change page:\n%s", body)
 	}
-	if body := get(t, h, "/"); !strings.Contains(body, `data-change="/list/`+pid+`?date=2026-12-13"`) {
-		t.Errorf("day page has no long-press target")
+	if body := get(t, h, "/"); !strings.Contains(body, `href="/list/`+pid+`?date=2026-12-13"`) {
+		t.Errorf("day page has no Change link")
 	}
 	crab := strconv.FormatInt(physio.Exercises[0].Exercise.ID, 10)
 	bird := ""
