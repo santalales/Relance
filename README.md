@@ -2,7 +2,7 @@
 
 A small, fast personal training tracker that installs on an iPhone home screen.
 
-- **Today** (a page for any day: ‹ › or swipe): what is left to do first, then what was done (side by side on a computer): rides and runs, workouts with their sets, and what is planned that day (plus a day-planned workout missed earlier in the week). Each workout is a closed card with its name, status and its done or Log button; tap it to see its exercises. On a tap-when-done list, a tap on the square button marks it done as planned; "Change" in the opened card logs what was actually done that day: remove or add exercises and change the amounts. The "Log a workout" button logs a new workout, or (from a dropdown) any workout of the routine, on that day.
+- **Today** (a page for any day: ‹ › or swipe): what is left to do first, then what was done (side by side on a computer): rides and runs, workouts with their sets, and what is planned that day (plus a day-planned workout missed earlier in the week). Each workout is a closed card with its name, status and its Log or Done button; tap it to see its exercises. On a tap-when-done list, a tap on Log marks it done as planned (the button turns into a green Done); "Change" in the opened card logs what was actually done that day: remove or add exercises and change the amounts. The "Log a workout" button logs a new workout, or (from a dropdown) any workout of the routine, on that day.
 - **Log**: a workout's exercises set by set, starting from what was done last time; change what differs and save. Remove an exercise, add one, add a set or remove the last one (its ✕), for that day only; the routine stays as it is. Tracking only: no targets or suggestions.
 - **Week**: one week, starting Sunday or Monday (Settings): rides and runs with their type (done and planned), workouts and ticks, and the week's totals by type. Tap a day to open it; tap a ride on its day to see its power, heart rate, elevation and so on.
 - **Phone or desktop**: one column with tabs at the bottom on a phone; tabs on top and two columns on a desktop; tabs down the side when a phone is turned sideways. The week shows seven days across on wide screens.
@@ -59,7 +59,22 @@ The server never compiles anything. Every push to `main` makes GitHub Actions ru
 5. **iPhone**: open `https://<your domain>` in Safari, create your account (with the sign-up code), then Share → Add to Home Screen.
 6. **intervals.icu**: in the app, Settings → Connections, paste your athlete ID and API key.
 
-Update after a change: push to `main`, wait for the **image** workflow to go green on GitHub, then on the server `git pull && docker compose pull && docker compose up -d --no-build`.
+Update after a change: push to `main`. Once the automatic updates below are set up, the server updates itself when the **image** workflow goes green. Without them, run `./deploy.sh` on the server (it pulls the code and image and restarts the app).
+
+### Automatic updates
+
+After the image is built, the workflow's `deploy` job connects to the server over SSH and runs `deploy.sh`. Its key can do nothing else: the server's `authorized_keys` forces that one command. Until the secrets below exist, the job is skipped. One-time setup, on the server:
+
+```sh
+cd ~/training && git pull                 # gets deploy.sh
+ssh-keygen -t ed25519 -N '' -C github-deploy -f ~/deploy_key
+echo "command=\"$HOME/training/deploy.sh\",restrict $(cat ~/deploy_key.pub)" >> ~/.ssh/authorized_keys
+cat ~/deploy_key                          # → secret DEPLOY_KEY
+echo "$(grep ^DOMAIN= .env | cut -d= -f2) $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"   # → secret DEPLOY_KNOWN_HOSTS
+rm ~/deploy_key ~/deploy_key.pub
+```
+
+Then on GitHub, Settings → Secrets and variables → Actions, add four repository secrets: `DEPLOY_HOST` (the domain), `DEPLOY_USER` (the server user, e.g. `ubuntu`), `DEPLOY_KEY` and `DEPLOY_KNOWN_HOSTS` (the two outputs above). Port 22 must stay open in the VM's security list, as it is by default.
 
 ## Backups
 

@@ -48,9 +48,11 @@ h2 { font-size: 17px; margin: 0; font-weight: 600; }
 
 /* Day: a card per list, with its done button */
 
-.tickbtn { touch-action: manipulation; flex: none; width: 42px; height: 42px; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--muted) 55%, transparent); background: transparent; display: grid; place-items: center; cursor: pointer; transition: background .12s, border-color .12s; }
-.tickbtn.on { background: var(--ok); border-color: var(--ok); }
-.tickbtn.on::after { content: ""; width: 11px; height: 19px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
+/* Log on every to-do card; a tap-when-done card's Log marks it done at once and turns green. */
+.tickbtn { touch-action: manipulation; transition: background .12s, color .12s; }
+.tickbtn .l-done, .tickbtn.on .l-log { display: none; }
+.tickbtn.on .l-done { display: inline; }
+.tickbtn.on, .btn.donebtn { background: var(--ok); border-color: var(--ok); color: #fff; }
 .tickbtn:disabled { cursor: default; opacity: .6; }
 .btn.choice { display: flex; justify-content: space-between; align-items: center; text-align: left; }
 .cols, .col { display: flex; flex-direction: column; gap: 14px; }
@@ -300,6 +302,9 @@ a.act[href] span:first-child { color: var(--accent); }
 .addex select { flex: 1; min-width: 0; font-size: 16px; padding: 10px; }
 /* Day cards: closed until tapped (only when JS can open them) */
 .fhead { align-items: center; }
+/* Every card head ends in the same 64px button (Log, or green Done), so the chevrons line up. */
+.fhead > .btn.small { width: 64px; padding-left: 0; padding-right: 0; text-align: center; }
+.fhead:not(:has(> :nth-child(2)))::after { content: ""; flex: none; width: 64px; }
 .ftoggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font: inherit; color: var(--fg); background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
 .ftoggle > span { flex: 1; min-width: 0; }
 .ftoggle:disabled { cursor: default; color: var(--fg); }
