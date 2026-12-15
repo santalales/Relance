@@ -23,7 +23,8 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 
 ## Brand
 - The app is becoming Relance. The brand is written by Roy in Claude Chat: `docs/brand-identity.md` (what Relance is, the name, what it communicates, personality, colour, typography) and `docs/logo-brief.md` (the symbol, its influences, colour, uses, deliverables). UI work follows them.
-- These docs hold Roy's text exactly: when he sends a new version, replace the file with it word for word, adding and leaving out nothing. Never add to them on your own. If a code change makes them wrong (accent colours, fonts, icons, name), say so and let Roy decide the wording.
+- These docs hold Roy's text exactly: when he sends a new version, replace the file with it word for word, adding and leaving out nothing.
+- You may suggest adding meaning to them, or point out where a code change makes them wrong (accent colours, fonts, icons, name), but only as a proposal: show Roy the exact text first. Commit it only once he approves, and only on the `brand-identity` branch.
 
 ## Stack and rules
 - Go standard library only (net/http, html/template) plus `modernc.org/sqlite`. No frontend framework or build step; keep JS tiny and optional.
