@@ -1,6 +1,6 @@
 {{define "content"}}{{with .Data}}
+<h1 class="brandhead">{{template "lockup-stacked"}}</h1>
 <form method="post" action="/login" class="login card">
-  <h1 class="brandhead">{{template "lockup"}}</h1>
   <label class="field">Name <input name="name" value="{{.Name}}" autocomplete="username" autocapitalize="none" required autofocus></label>
   <label class="field">Password <input type="password" name="password" autocomplete="current-password" required></label>
   {{if $.Error}}<p class="error">{{$.Error}}</p>{{end}}

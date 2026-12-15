@@ -22,7 +22,7 @@
 <body>
 <main class="wrap">{{template "content" .}}</main>
 {{if .Tab}}<nav class="tabs" aria-label="Main">
-  <a class="brand" href="/" aria-label="Relance, Today">{{template "lockup"}}</a>
+  <a class="brand" href="/" aria-label="Relance, Today">{{template "lockup"}}{{template "symbol"}}</a>
   <a href="/"{{if eq .Tab "today"}} aria-current="page"{{end}}>Today</a>
   <a href="/week"{{if eq .Tab "week"}} aria-current="page"{{end}}>Week</a>
   <a href="/progress"{{if eq .Tab "progress"}} aria-current="page"{{end}}>Progress</a>
