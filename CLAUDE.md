@@ -21,6 +21,9 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 - Multi-user: every routine, workout, Progress list, intervals.icu cache and setting has a `user_id`; every query filters by the signed-in user (`uid(r)`), and rows reached by id (sessions, items) are checked to be the user's before use. The exercise library is shared (`user_id` NULL) plus each user's own exercises (`visibleTo`). User 1 (`ownerID`) owns pre-accounts data and alone can download `/backup.db`.
 - Front squat stays light (70–80 kg, 3–6 reps) because of his back. Never suggest heavy back squats or deadlifts.
 
+## Brand
+- The app is becoming Relance: `docs/brand-identity.md` (name, personality, colours, type) and `docs/logo-brief.md` (symbol). UI work follows them. When a change touches what they describe (accent colours, fonts, icons, name), update the doc in the same commit, so the brand work in Claude Chat stays in step with the code.
+
 ## Stack and rules
 - Go standard library only (net/http, html/template) plus `modernc.org/sqlite`. No frontend framework or build step; keep JS tiny and optional.
 - Server-rendered pages; reads come from SQLite, never from the network. intervals.icu is synced into the `activities` / `events` tables in the background (`intervals.go`).
