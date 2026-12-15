@@ -17,7 +17,7 @@ import (
 
 // assetVersion busts browser caches when static files change
 // (keep static/sw.js in step).
-const assetVersion = "10"
+const assetVersion = "11"
 
 type page struct {
 	Title string

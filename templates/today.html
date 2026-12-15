@@ -37,7 +37,7 @@
   </div>
   <div class="fbody" id="c{{.SessionID}}">
     {{if .Lines}}<ul class="plain">{{range .Lines}}<li><span>{{.Name}}</span><span class="muted">{{.Sets}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No exercises.</p>{{end}}
-    {{if .URL}}<a class="btn" href="{{.URL}}">{{if .Done}}Edit{{else}}Log, adding or removing exercises as needed{{end}}</a>{{end}}
+    {{if and .URL .Done}}<a class="btn" href="{{.URL}}">Edit</a>{{end}}
   </div>
 </section>{{end}}
 

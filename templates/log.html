@@ -14,7 +14,10 @@
       {{range .Sets}}<span class="sn">{{.No}}</span><input name="w_{{$id}}_{{.No}}" value="{{.Kg}}" inputmode="decimal" autocomplete="off" aria-label="{{$name}} set {{.No}} weight in kg"><input name="r_{{$id}}_{{.No}}" value="{{.Reps}}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="{{$name}} set {{.No}} reps">
       {{end}}
     </div>
-    <button type="submit" class="link" name="op" value="set:{{.ID}}" formaction="/log/{{$sid}}#ex-{{.ID}}" formnovalidate>+ Set</button>
+    <div class="setops">
+      <button type="submit" class="link" name="op" value="set:{{.ID}}" formaction="/log/{{$sid}}#ex-{{.ID}}" formnovalidate>+ Set</button>
+      {{if gt (len .Sets) 1}}<button type="submit" class="link danger" name="op" value="unset:{{.ID}}" formaction="/log/{{$sid}}#ex-{{.ID}}" formnovalidate aria-label="Remove the last set of {{.Name}}">− Set</button>{{end}}
+    </div>
   </fieldset>
   {{else}}<p class="muted">No exercises yet.</p>
   {{end}}

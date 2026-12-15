@@ -661,6 +661,12 @@ func TestLogChangesOnTheFly(t *testing.T) {
 	if body := call(t, h, "POST", path, form).Body.String(); !strings.Contains(body, `name="r_`+fs+`_3"`) {
 		t.Errorf("add set")
 	}
+	form.Set("n_"+fs, "3")
+	form.Set("op", "unset:"+fs)
+	if body := call(t, h, "POST", path, form).Body.String(); strings.Contains(body, `name="r_`+fs+`_3"`) || !strings.Contains(body, `name="r_`+fs+`_2"`) {
+		t.Errorf("remove the last set")
+	}
+	form.Set("n_"+fs, "2")
 	form.Set("op", "add")
 	form.Set("add", rdl)
 	if body := call(t, h, "POST", path, form).Body.String(); !strings.Contains(body, `name="ex" value="`+rdl+`"`) {
