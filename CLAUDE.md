@@ -1,6 +1,6 @@
 # Relance (training app) — notes for Claude Code
 
-Relance is a strength and conditioning tracker for cyclists (`docs/brand-identity.md`). Roy owns the project: he decides on merges and the brand.
+Relance is a strength and conditioning tracker for anyone who does strength and conditioning work. Roy, a cyclist, develops it and owns the project: he decides on merges and the brand.
 
 The rules are split in three files, all loaded here. Put a new rule in the one it belongs to, and keep each rule in one file only:
 - UI (how it looks and is laid out, buttons, layout per screen size, brand): @docs/claude/ui.md
