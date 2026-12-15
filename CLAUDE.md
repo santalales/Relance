@@ -22,7 +22,8 @@ Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal c
 - Front squat stays light (70–80 kg, 3–6 reps) because of his back. Never suggest heavy back squats or deadlifts.
 
 ## Brand
-- The app is becoming Relance: `docs/brand-identity.md` (name, personality, colours, type) and `docs/logo-brief.md` (symbol). UI work follows them. When a change touches what they describe (accent colours, fonts, icons, name), update the doc in the same commit, so the brand work in Claude Chat stays in step with the code.
+- The app is becoming Relance. The brand is written by Roy in Claude Chat: `docs/brand-identity.md` (what Relance is, the name, what it communicates, personality, colour, typography) and `docs/logo-brief.md` (the symbol, its influences, colour, uses, deliverables). UI work follows them.
+- These docs hold Roy's text exactly: when he sends a new version, replace the file with it word for word, adding and leaving out nothing. Never add to them on your own. If a code change makes them wrong (accent colours, fonts, icons, name), say so and let Roy decide the wording.
 
 ## Stack and rules
 - Go standard library only (net/http, html/template) plus `modernc.org/sqlite`. No frontend framework or build step; keep JS tiny and optional.
