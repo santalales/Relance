@@ -1,5 +1,6 @@
 {{define "content"}}{{with .Data}}
 <form method="post" action="/signup" class="login card">
+  <div class="brandhead">{{template "lockup"}}</div>
   <h1>Create account</h1>
   {{if .CanSignup}}
   <label class="field">Name <input name="name" value="{{.Name}}" maxlength="40" autocomplete="username" autocapitalize="none" required autofocus></label>

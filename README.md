@@ -1,4 +1,4 @@
-# Training
+# Relance
 
 A small, fast personal training tracker that installs on an iPhone home screen.
 

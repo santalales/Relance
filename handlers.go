@@ -17,7 +17,7 @@ import (
 
 // assetVersion busts browser caches when static files change
 // (keep static/sw.js in step).
-const assetVersion = "15"
+const assetVersion = "16"
 
 type page struct {
 	Title string
@@ -44,7 +44,7 @@ var pageNames = []string{"today", "log", "week", "progress", "login", "signup", 
 func mustPages() map[string]*pageTemplate {
 	out := map[string]*pageTemplate{}
 	for _, name := range pageNames {
-		t := template.Must(template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
+		t := template.Must(template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/brand.html", "templates/"+name+".html"))
 		out[name] = &pageTemplate{t: t}
 	}
 	return out
@@ -181,13 +181,13 @@ func (a *App) handleBackup(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	tmp := filepath.Join(os.TempDir(), fmt.Sprintf("training-backup-%d.db", time.Now().UnixNano()))
+	tmp := filepath.Join(os.TempDir(), fmt.Sprintf("relance-backup-%d.db", time.Now().UnixNano()))
 	defer os.Remove(tmp)
 	if _, err := a.db.Exec(`VACUUM INTO ?`, tmp); err != nil {
 		a.fail(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/vnd.sqlite3")
-	w.Header().Set("Content-Disposition", `attachment; filename="training-`+a.today().Format(dateFmt)+`.db"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="relance-`+a.today().Format(dateFmt)+`.db"`)
 	http.ServeFile(w, r, tmp)
 }

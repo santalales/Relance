@@ -120,6 +120,13 @@ h2 { font-size: 17px; margin: 0; font-weight: 600; }
 .tabs a[aria-current="page"] { color: var(--accent); }
 
 .login { margin-top: 20vh; }
+/* Relance lockup: navy on light, white on dark. */
+:root { --brand: #141b47; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --brand: #fff; } }
+:root[data-theme="dark"] { --brand: #fff; }
+.lockup { display: block; height: 100%; width: auto; color: var(--brand); }
+.brandhead { height: 34px; margin: 4px 0 8px; }
+.tabs .brand { display: none; }
 .pending { opacity: .55; }
 
 /* Shared bits */
@@ -242,6 +249,8 @@ a.act[href] span:first-child { color: var(--accent); }
   .wrap { max-width: 1080px; padding-top: calc(var(--tabs) + 24px); padding-bottom: 32px; }
   .tabs { top: 0; bottom: auto; border-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 0; }
   .tabs a { font-size: 15px; }
+  .tabs .brand { display: flex; position: absolute; left: calc(env(safe-area-inset-left) + 20px); top: 0; max-width: none; height: var(--tabs); align-items: center; }
+  .tabs .brand .lockup { height: 20px; }
   .sticky { bottom: 8px; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
