@@ -39,7 +39,9 @@ h2 { font-size: 17px; margin: 0; font-weight: 600; }
   display: block; width: 100%; text-align: center; font: inherit; font-weight: 600;
   padding: 13px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer;
 }
+/* One filled (primary) button per screen; other actions are tonal or plain. */
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.tonal { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: transparent; color: var(--accent); }
 .btn.danger { color: var(--bad); }
 .error { color: var(--bad); margin: 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -120,6 +122,9 @@ h2 { font-size: 17px; margin: 0; font-weight: 600; }
 .tabs a[aria-current="page"] { color: var(--accent); }
 
 .login { margin-top: 20vh; }
+/* Empty state: one short line and its actions, centred. */
+.empty { display: flex; flex-direction: column; gap: 10px; text-align: center; padding: 28px 0 8px; }
+.empty p { margin: 0 0 6px; color: var(--muted); }
 /* Relance lockup: navy on light, white on dark. */
 :root { --brand: #141b47; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --brand: #fff; } }
@@ -263,6 +268,10 @@ a.act[href] span:first-child { color: var(--accent); }
 }
 @media (min-width: 900px), (orientation: landscape) and (max-height: 520px) {
   .cols { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  /* Two columns only when both have something; one column is centred. */
+  .cols:has(> .col:only-child) { grid-template-columns: minmax(0, 560px); justify-content: center; }
+  .empty { align-items: center; }
+  .empty .btn { width: auto; min-width: 240px; padding: 11px 24px; }
   .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
   .day { grid-template-columns: 1fr; align-content: start; min-height: 180px; padding: 8px; gap: 6px; height: 100%; }
   .dc .act { flex-direction: column; gap: 0; font-size: 13px; }

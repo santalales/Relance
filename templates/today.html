@@ -9,13 +9,17 @@
 {{/* What is left comes first; on a wide screen it is the left column, what was done the right. */}}
 <div class="cols">
 <section class="col" aria-label="To do">
-  {{if .NoRoutine}}<p class="muted">No routine yet.</p><a class="btn primary" href="/routine">Create your routine</a>{{end}}
+  {{if .NoRoutine}}<section class="empty">
+    <p>No routine yet.</p>
+    <a class="btn primary" href="/routine">Create your routine</a>
+    {{if .CanLog}}<a class="btn" href="/extra?date={{.Date}}">Log a workout</a>{{end}}
+  </section>{{end}}
   {{if and .HasTodo .HasDone}}<h3 class="sect">{{if .IsPast}}Not done{{else}}To do{{end}}</h3>{{end}}
   {{$todoActs := false}}{{range .Acts}}{{if .Planned}}{{$todoActs = true}}{{end}}{{end}}
   {{if $todoActs}}<section class="card">{{range .Acts}}{{if .Planned}}{{template "act" .}}{{end}}{{end}}</section>{{end}}
   {{range .Cards}}{{if not .Done}}{{template "setscard" .}}{{end}}{{end}}
   {{range .Ticks}}{{if not .Done}}{{template "tickcard" .}}{{end}}{{end}}
-  {{if .CanLog}}<a class="btn primary" href="/extra?date={{.Date}}">Log a workout</a>{{end}}
+  {{if and .CanLog (not .NoRoutine)}}<a class="btn primary" href="/extra?date={{.Date}}">Log a workout</a>{{end}}
 </section>
 {{if .HasDone}}<section class="col" aria-label="Done">
   <h3 class="sect">Done</h3>
@@ -32,7 +36,7 @@
 {{define "setscard"}}<section class="card fold{{if .Done}} done{{end}}">
   <div class="row fhead">
     <button type="button" class="ftoggle" aria-expanded="false" aria-controls="c{{.SessionID}}"><span><h2>{{.Label}}</h2><span class="sub {{if .Done}}ok{{else if .Warn}}warn{{end}}">{{.Status}}</span></span><i class="chev" aria-hidden="true"></i></button>
-    {{if and .URL (not .Done)}}<a class="btn small primary" href="{{.URL}}">Log</a>{{end}}
+    {{if and .URL (not .Done)}}<a class="btn small tonal" href="{{.URL}}">Log</a>{{end}}
   </div>
   <div class="fbody" id="c{{.SessionID}}">
     {{if .Lines}}<ul class="plain">{{range .Lines}}<li><span>{{.Name}}</span><span class="muted">{{.Sets}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No exercises.</p>{{end}}
