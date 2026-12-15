@@ -17,13 +17,13 @@ Relance is the French cycling term for a renewed acceleration: the surge of powe
 
 It carries two meanings for the app:
 
-- The power behind the relance. Strength and conditioning work off the bike builds the force to accelerate again.
+- The power behind the relance. Strength and conditioning work builds the force to accelerate again.
 - Relancer, week after week. Training is a weekly rhythm: the goals reset and you go again.
 
 ## What the brand communicates
 
 - Momentum and forward movement, earned through consistent work.
-- Power and acceleration, built off the bike and released on it.
+- Power and acceleration, built in training and released when it counts.
 - Precision and honesty: real measurements, no hype.
 - Efficiency: fast, minimal, nothing extra.
 - The quiet satisfaction of doing the work, rather than gamified motivation.
