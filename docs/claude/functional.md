@@ -21,4 +21,4 @@ Loaded from CLAUDE.md. Stack, data and behaviour rules. What the app does is in 
 
 ## Dates
 - Weeks start on Sunday unless the user picks Monday in Settings (`week_start` = "1"): use `weekStart(d, a.firstDay(u))` and `dayPos`, never a fixed Sunday.
-- Dates are stored as `YYYY-MM-DD` strings in local time (Asia/Jerusalem).
+- Dates are stored as `YYYY-MM-DD` strings in the server's local time (`TZ_NAME`, default Asia/Jerusalem).

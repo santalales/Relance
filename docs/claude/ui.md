@@ -3,7 +3,7 @@
 Loaded from CLAUDE.md. Rules for appearance, layout and interaction. What each screen does is in `features.md`; how it works underneath is in `functional.md`.
 
 ## Principles
-- Fast and minimal. No extra panels, summaries or numbers Roy didn't ask for. iPhone home-screen web app first.
+- Fast and minimal. No extra panels, summaries or numbers nobody asked for. iPhone home-screen web app first.
 - Phone and computer work the same way: no long press or right-click.
 - No `<details>` disclosure triangles: our own `.fold` cards instead.
 

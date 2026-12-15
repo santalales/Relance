@@ -1,6 +1,6 @@
 # Relance (training app) — notes for Claude Code
 
-Personal training tracker for Roy (road cyclist, Israel, Asia/Jerusalem). Goal context: ~4.0 W/kg FTP by summer 2027 without hurting his back; gym supports cycling, upper body only needs maintaining.
+Relance is a strength and conditioning tracker for cyclists (`docs/brand-identity.md`). Roy owns the project: he decides on merges and the brand.
 
 The rules are split in three files, all loaded here. Put a new rule in the one it belongs to, and keep each rule in one file only:
 - UI (how it looks and is laid out, buttons, layout per screen size, brand): @docs/claude/ui.md
@@ -8,8 +8,8 @@ The rules are split in three files, all loaded here. Put a new rule in the one i
 - Functional (stack, data, users, dates, how it works underneath): @docs/claude/functional.md
 
 ## Always
+- The app is for any user, not tailored to one person. No one's personal training (goals, injuries, weights, exercises to avoid) goes into the code, its defaults or these notes.
 - A tracking app, not a coach: no targets, progression suggestions or "why" hints.
-- Front squat stays light (70–80 kg, 3–6 reps) because of his back. Never suggest heavy back squats or deadlifts.
 
 ## Git
 - Branch names are short and say what the work is (e.g. `day-page-cards`), never generated ones. Merge into `main` only when Roy says so, then delete the branch (local and on GitHub).

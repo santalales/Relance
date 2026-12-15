@@ -1,6 +1,6 @@
 # Features: what Relance does
 
-Loaded from CLAUDE.md. What each part of the app does for Roy. How it looks is in `ui.md`; how it works underneath is in `functional.md`.
+Loaded from CLAUDE.md. What each part of the app does. How it looks is in `ui.md`; how it works underneath is in `functional.md`.
 
 ## Routine
 - The routine is split by kind (gym, mobility — physio counts as mobility —, stretch, foam), each with a times-a-week goal (`routine_kinds`). Each kind has workouts (sessions) of exercises, typed or picked from the library, done N times a week or on days. The editor is three pages: overview (goal per kind) → kind (workouts + counts) → workout (exercises).
