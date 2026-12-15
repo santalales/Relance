@@ -153,60 +153,43 @@
     });
   });
 
-  // Set rows: swipe left to reveal Delete, like iOS lists. Delete removes
-  // the row at once and renumbers the rest (the form posts the same names).
-  const closeRows = (except) => document.querySelectorAll(".setrow.open").forEach((r) => { if (r !== except) r.classList.remove("open"); });
-  let sw = null;
-  document.addEventListener("touchstart", (ev) => {
-    const row = ev.target.closest(".setrow");
-    if (!row || ev.target.closest(".setdel")) { if (!ev.target.closest(".setrow.open")) closeRows(); return; }
-    if (row.querySelector(".setdel").disabled) return;
-    sw = { row, x: ev.touches[0].clientX, y: ev.touches[0].clientY, dx: 0, on: false, open: row.classList.contains("open") };
-  }, { passive: true });
-  document.addEventListener("touchmove", (ev) => {
-    if (!sw) return;
-    const dx = ev.touches[0].clientX - sw.x, dy = ev.touches[0].clientY - sw.y;
-    if (!sw.on) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      if (Math.abs(dy) > Math.abs(dx)) { sw = null; return; } // scrolling
-      sw.on = true; closeRows(sw.row); sw.row.classList.add("dragging");
-    }
-    sw.dx = Math.max(-120, Math.min(0, dx + (sw.open ? -88 : 0)));
-    sw.row.querySelector(".setfront").style.transform = `translateX(${sw.dx}px)`;
-  }, { passive: true });
-  document.addEventListener("touchend", () => {
-    if (!sw) return;
-    const { row, on, dx } = sw;
-    sw = null;
-    if (!on) return;
-    row.classList.remove("dragging");
-    row.querySelector(".setfront").style.transform = "";
-    row.classList.toggle("open", dx < -44);
-  });
-  document.addEventListener("click", (ev) => {
-    const del = ev.target.closest(".setdel");
-    if (!del) return;
-    const sets = del.closest("[data-sets]");
+  // Sets: Add Set copies the last row below it; the ✕ removes the last row.
+  // Both work in place (the form posts the same names); only the last row
+  // has the ✕, and only while there is more than one set.
+  const fixSets = (sets) => {
     const rows = sets.querySelectorAll(".setrow");
-    if (rows.length < 2) return;
-    ev.preventDefault();
-    del.closest(".setrow").remove();
     const id = sets.dataset.sets;
-    const left = sets.querySelectorAll(".setrow");
-    left.forEach((row, i) => {
-      const n = i + 1;
+    let x = sets.querySelector(".setdel");
+    rows.forEach((row) => { if (!row.lastElementChild.matches(".setdel")) return; row.lastElementChild.replaceWith(document.createElement("span")); });
+    if (rows.length > 1) {
+      if (!x) {
+        x = document.createElement("button");
+        x.type = "submit"; x.className = "del setdel"; x.name = "op"; x.value = `unset:${id}`; x.formNoValidate = true; x.textContent = "✕";
+      }
+      x.setAttribute("aria-label", "Remove the last set");
+      rows[rows.length - 1].lastElementChild.replaceWith(x);
+    }
+    sets.closest("fieldset").querySelector(`input[name="n_${id}"]`).value = rows.length;
+  };
+  document.addEventListener("click", (ev) => {
+    const x = ev.target.closest(".setdel");
+    const add = ev.target.closest(".addset");
+    if (!x && !add) return;
+    const sets = (x || add).closest("fieldset").querySelector("[data-sets]");
+    const rows = sets.querySelectorAll(".setrow");
+    ev.preventDefault();
+    if (x) {
+      if (rows.length > 1) rows[rows.length - 1].remove();
+    } else if (rows.length < 12) {
+      const last = rows[rows.length - 1], row = last.cloneNode(true), n = rows.length + 1, id = sets.dataset.sets;
       row.querySelector(".sn").textContent = n;
-      const [w, r] = row.querySelectorAll("input");
-      w.name = `w_${id}_${n}`; r.name = `r_${id}_${n}`;
+      const [w, r] = row.querySelectorAll("input"), [lw, lr] = last.querySelectorAll("input");
+      w.name = `w_${id}_${n}`; r.name = `r_${id}_${n}`; w.value = lw.value; r.value = lr.value;
       w.setAttribute("aria-label", w.getAttribute("aria-label").replace(/set \d+/, `set ${n}`));
       r.setAttribute("aria-label", r.getAttribute("aria-label").replace(/set \d+/, `set ${n}`));
-      const b = row.querySelector(".setdel");
-      b.value = `unset:${id}:${n}`;
-      b.setAttribute("aria-label", b.getAttribute("aria-label").replace(/set \d+/, `set ${n}`));
-      b.disabled = left.length < 2;
-    });
-    sets.closest("fieldset").querySelector(`input[name="n_${id}"]`).value = left.length;
-    if (navigator.vibrate) navigator.vibrate(10);
+      last.after(row);
+    }
+    fixSets(sets);
   });
 
   // Select the whole value when tapping a number field, so typing replaces it.

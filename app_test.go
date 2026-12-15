@@ -635,7 +635,7 @@ func TestHumanType(t *testing.T) {
 	}
 }
 
-// While logging: drop a planned exercise, add one, add and delete sets; the routine stays.
+// While logging: drop a planned exercise, add one, add a set, remove the last; the routine stays.
 func TestLogChangesOnTheFly(t *testing.T) {
 	app := testApp(t, at(2026, 12, 15))
 	h := as(t, app, ownerID)
@@ -661,12 +661,12 @@ func TestLogChangesOnTheFly(t *testing.T) {
 	if body := call(t, h, "POST", path, form).Body.String(); !strings.Contains(body, `name="r_`+fs+`_3"`) {
 		t.Errorf("add set")
 	}
-	// Delete set 1 (without JS the form posts back): set 2's values move up.
-	form.Set("n_"+fs, "2")
-	form.Set("op", "unset:"+fs+":1")
+	// Remove the last set (without JS the form posts back).
+	form.Set("n_"+fs, "3")
+	form.Set("op", "unset:"+fs)
 	body = call(t, h, "POST", path, form).Body.String()
-	if strings.Contains(body, `name="r_`+fs+`_2"`) || !strings.Contains(body, `name="r_`+fs+`_1" value="4"`) {
-		t.Errorf("delete set 1:\n%s", body)
+	if strings.Contains(body, `name="r_`+fs+`_3"`) || !strings.Contains(body, `name="r_`+fs+`_2" value="4"`) {
+		t.Errorf("remove the last set:\n%s", body)
 	}
 	form.Set("n_"+fs, "2")
 	form.Set("op", "add")

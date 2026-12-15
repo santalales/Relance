@@ -308,25 +308,8 @@ a.act[href] span:first-child { color: var(--accent); }
 .swatch input:checked + span { border-color: var(--fg); }
 .swatch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Set rows: swipe left to reveal Delete (iOS); a ⊖ per row on a computer or without JS */
+/* Sets: number, kg, reps and a ✕ on the last one */
 .sets { display: flex; flex-direction: column; gap: 6px; }
-.sethead, .setfront { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 8px; align-items: center; }
+.setgrid { display: grid; grid-template-columns: 34px 1fr 1fr 34px; gap: 8px; align-items: center; }
 .sethead { font-size: 12px; color: var(--muted); }
-.setrow { position: relative; overflow: hidden; border-radius: 10px; }
-.setfront { position: relative; z-index: 1; background: var(--panel); transition: transform .2s ease; touch-action: pan-y; }
-.setrow.open .setfront { transform: translateX(-88px); }
-.setrow.dragging .setfront { transition: none; }
-.setdel { position: absolute; top: 0; right: 0; bottom: 0; width: 88px; border: 0; border-radius: 10px; background: var(--bad); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
-.setdel:disabled { display: none; }
 .addset { align-self: stretch; font: inherit; font-weight: 600; color: var(--accent); background: var(--bg); border: 0; border-radius: 10px; padding: 10px; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) {
-  .setrow { display: grid; grid-template-columns: 1fr 32px; gap: 6px; align-items: center; overflow: visible; }
-  .setrow.open .setfront { transform: none; }
-  .setdel { position: static; width: 26px; height: 26px; border-radius: 50%; padding: 0; justify-self: center; }
-  .setdel span { display: none; }
-  .setdel::before { content: ""; display: block; width: 11px; height: 2px; margin: auto; background: #fff; border-radius: 1px; }
-  .setdel:disabled { display: block; visibility: hidden; }
-  .sethead { padding-right: 38px; }
-}
-html:not(.js) .setrow { display: grid; grid-template-columns: 1fr auto; gap: 6px; overflow: visible; }
-html:not(.js) .setdel { position: static; width: auto; padding: 0 12px; }

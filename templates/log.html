@@ -9,14 +9,12 @@
     <div class="row"><h3>{{.Name}}</h3>
       <button type="submit" class="del" name="op" value="drop:{{.ID}}" formaction="/log/{{$sid}}#addex" formnovalidate aria-label="Remove {{.Name}} from this workout">✕</button></div>
     <p class="sub">Last: {{.Last}}</p>
-    {{/* A set is removed iOS-style: swipe its row left and tap Delete; on a
-         computer (or without JS) each row has its own delete button. */}}
+    {{/* Sets: the last one has a ✕ (like the exercise's) and Add Set goes
+         under it. With JS both work in place; without, the form posts back. */}}
     <div class="sets" data-sets="{{.ID}}">
-      <div class="sethead" aria-hidden="true"><span>Set</span><span>kg</span><span>Reps</span></div>
-      {{$one := eq (len .Sets) 1}}{{range .Sets}}<div class="setrow">
-        <div class="setfront"><span class="sn">{{.No}}</span><input name="w_{{$id}}_{{.No}}" value="{{.Kg}}" inputmode="decimal" autocomplete="off" aria-label="{{$name}} set {{.No}} weight in kg"><input name="r_{{$id}}_{{.No}}" value="{{.Reps}}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="{{$name}} set {{.No}} reps"></div>
-        <button type="submit" class="setdel" name="op" value="unset:{{$id}}:{{.No}}" formaction="/log/{{$sid}}#ex-{{$id}}" formnovalidate aria-label="Delete set {{.No}} of {{$name}}"{{if $one}} disabled{{end}}><span>Delete</span></button>
-      </div>{{end}}
+      <div class="setgrid sethead" aria-hidden="true"><span>Set</span><span>kg</span><span>Reps</span><span></span></div>
+      {{$n := len .Sets}}{{range .Sets}}<div class="setgrid setrow"><span class="sn">{{.No}}</span><input name="w_{{$id}}_{{.No}}" value="{{.Kg}}" inputmode="decimal" autocomplete="off" aria-label="{{$name}} set {{.No}} weight in kg"><input name="r_{{$id}}_{{.No}}" value="{{.Reps}}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="{{$name}} set {{.No}} reps">{{if and (eq .No $n) (gt $n 1)}}<button type="submit" class="del setdel" name="op" value="unset:{{$id}}" formaction="/log/{{$sid}}#ex-{{$id}}" formnovalidate aria-label="Remove the last set of {{$name}}">✕</button>{{else}}<span></span>{{end}}</div>
+      {{end}}
     </div>
     <button type="submit" class="addset" name="op" value="set:{{.ID}}" formaction="/log/{{$sid}}#ex-{{.ID}}" formnovalidate>Add Set</button>
   </fieldset>
