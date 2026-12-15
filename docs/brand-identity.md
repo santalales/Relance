@@ -35,8 +35,7 @@ Premium, modern, calm and precise. A well-made tool used every day, not a fitnes
 It should be equally at home as:
 
 - An iPhone home-screen app.
-- A website and digital brand.
-- Cycling apparel and accessories.
+- A website.
 
 ## Symbol
 
