@@ -8,19 +8,21 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Training">
+<meta name="apple-mobile-web-app-title" content="Relance">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="{{asset "icon-180.png"}}">
-<link rel="icon" type="image/png" href="{{asset "icon-192.png"}}">
+<link rel="icon" type="image/svg+xml" href="{{asset "favicon.svg"}}">
+<link rel="icon" type="image/png" sizes="32x32" href="{{asset "favicon-32.png"}}">
 <link rel="stylesheet" href="{{asset "app.css"}}">
 <script>document.documentElement.classList.add("js")</script>
 <script src="{{asset "app.js"}}" defer></script>
-<title>{{.Title}} · Training</title>
+<title>{{.Title}} · Relance</title>
 </head>
 <body>
 <main class="wrap">{{template "content" .}}</main>
 {{if .Tab}}<nav class="tabs" aria-label="Main">
+  <a class="brand" href="/" aria-label="Relance, Today">{{template "lockup"}}</a>
   <a href="/"{{if eq .Tab "today"}} aria-current="page"{{end}}>Today</a>
   <a href="/week"{{if eq .Tab "week"}} aria-current="page"{{end}}>Week</a>
   <a href="/progress"{{if eq .Tab "progress"}} aria-current="page"{{end}}>Progress</a>

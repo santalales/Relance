@@ -1,4 +1,4 @@
-// Command training is a small, fast personal training tracker:
+// Command training is Relance, a small, fast personal training tracker:
 // gym sessions logged set by set, daily ticks (mobility/physio,
 // stretching, foam roller), a calendar that includes rides and runs from
 // intervals.icu, and progress charts. One binary, one SQLite file.
