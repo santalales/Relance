@@ -4,12 +4,12 @@
 
 Relance is a strength and conditioning tracker for cyclists.
 
-- **A weekly routine.** Gym, mobility, stretching and foam rolling, each with a times-a-week goal.
-- **Fast logging.** Gym sessions are logged set by set, starting from last time. Mobility, stretching and foam rolling are ticked off with a tap.
-- **Honest progress.** Estimated 1RM and volume load per exercise, from formulas grounded in sports-science research.
-- **The whole training week in one place.** Rides and runs sync from intervals.icu alongside the strength and conditioning work.
-- **A tracker, not a coach.** No targets, no streaks, no badges. It records the work and gets out of the way.
-- **Fast and minimal.** It installs on the iPhone home screen and opens straight to today.
+- A weekly routine. Gym, mobility, stretching and foam rolling, each with a times-a-week goal.
+- Fast logging. Gym sessions are logged set by set, starting from last time. Mobility, stretching and foam rolling are ticked off with a tap.
+- Honest progress. Estimated 1RM and volume load per exercise, from formulas grounded in sports-science research.
+- The whole training week in one place. Rides and runs sync from intervals.icu alongside the strength and conditioning work.
+- A tracker, not a coach. No targets, no streaks, no badges. It records the work and gets out of the way.
+- Fast and minimal. It installs on the iPhone home screen and opens straight to today.
 
 ## The name
 
@@ -17,8 +17,8 @@ Relance is the French cycling term for a renewed acceleration: the surge of powe
 
 It carries two meanings for the app:
 
-- **The power behind the relance.** Strength and conditioning work off the bike builds the force to accelerate again.
-- **Relancer, week after week.** Training is a weekly rhythm: the goals reset and you go again.
+- The power behind the relance. Strength and conditioning work off the bike builds the force to accelerate again.
+- Relancer, week after week. Training is a weekly rhythm: the goals reset and you go again.
 
 ## What the brand communicates
 
@@ -35,16 +35,16 @@ Premium, modern, calm and precise. A well-made tool used every day, not a fitnes
 It should be equally at home as:
 
 - An iPhone home-screen app.
-- A website.
+- A website
 
 ## Symbol
 
-A custom, abstract capital R that carries the feeling of a relance. The full logo brief, with its influences, is in [`logo-brief.md`](logo-brief.md).
+A custom, abstract capital R that carries the feeling of a relance. The full logo brief, with its influences, is in `logo-brief.md`.
 
 ## Colour
 
-- Brand colour: deep navy (`#141B47`), with white for the symbol.
-- The app interface uses a clear blue accent (`#1F6FEB` in light mode, `#4C8DFF` in dark) on neutral greys. The navy and the blue belong to the same family, so the icon and the app feel like one product.
+- Brand colour: deep navy (#141B47), with white for the symbol.
+- The app interface uses a clear blue accent (#1F6FEB in light mode, #4C8DFF in dark) on neutral greys. The navy and the blue belong to the same family, so the icon and the app feel like one product.
 
 ## Typography
 
