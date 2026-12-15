@@ -1,31 +1,12 @@
 // Small progressive enhancement. Every page works without it except the
 // one-tap recovery ticks and background saving in the routine editor.
 (() => {
-  // Done buttons: a tap marks done as planned; a long press (or a
-  // right-click) opens the page to log that day's changes.
-  let held = null, timer = 0;
-  const change = (btn) => { held = btn; location.href = btn.dataset.change; };
-  document.addEventListener("pointerdown", (ev) => {
-    const btn = ev.target.closest("[data-change]");
-    if (!btn || btn.disabled || ev.button !== 0) return;
-    held = null;
-    timer = setTimeout(() => { if (navigator.vibrate) navigator.vibrate(15); change(btn); }, 500);
-  });
-  for (const t of ["pointerup", "pointercancel", "pointerleave"]) document.addEventListener(t, () => clearTimeout(timer));
-  document.addEventListener("contextmenu", (ev) => {
-    const btn = ev.target.closest("[data-change]");
-    if (!btn || btn.disabled) return;
-    ev.preventDefault();
-    clearTimeout(timer);
-    change(btn);
-  });
-
   // Recovery ticks: flip at once, save in the background, undo on failure.
   document.addEventListener("click", async (ev) => {
     const btn = ev.target.closest("[data-session]");
     if (!btn || btn.disabled) return;
-    if (held === btn) { held = null; ev.preventDefault(); return; } // that was a long press
     const on = btn.getAttribute("aria-pressed") !== "true";
+    if (!on && btn.dataset.undo && !window.confirm(btn.dataset.undo)) return; // unticking asks first
     const set = (v) => {
       btn.classList.toggle("on", v);
       btn.setAttribute("aria-pressed", String(v));
@@ -151,6 +132,45 @@
         show(Number(old));
       }
     });
+  });
+
+  // Sets: Add Set copies the last row below it; the ✕ removes the last row.
+  // Both work in place (the form posts the same names); only the last row
+  // has the ✕, and only while there is more than one set.
+  const fixSets = (sets) => {
+    const rows = sets.querySelectorAll(".setrow");
+    const id = sets.dataset.sets;
+    let x = sets.querySelector(".setdel");
+    rows.forEach((row) => { if (!row.lastElementChild.matches(".setdel")) return; row.lastElementChild.replaceWith(document.createElement("span")); });
+    if (rows.length > 1) {
+      if (!x) {
+        x = document.createElement("button");
+        x.type = "submit"; x.className = "del setdel"; x.name = "op"; x.value = `unset:${id}`; x.formNoValidate = true; x.textContent = "✕";
+      }
+      x.setAttribute("aria-label", "Remove the last set");
+      rows[rows.length - 1].lastElementChild.replaceWith(x);
+    }
+    sets.closest("fieldset").querySelector(`input[name="n_${id}"]`).value = rows.length;
+  };
+  document.addEventListener("click", (ev) => {
+    const x = ev.target.closest(".setdel");
+    const add = ev.target.closest(".addset");
+    if (!x && !add) return;
+    const sets = (x || add).closest("fieldset").querySelector("[data-sets]");
+    const rows = sets.querySelectorAll(".setrow");
+    ev.preventDefault();
+    if (x) {
+      if (rows.length > 1) rows[rows.length - 1].remove();
+    } else if (rows.length < 12) {
+      const last = rows[rows.length - 1], row = last.cloneNode(true), n = rows.length + 1, id = sets.dataset.sets;
+      row.querySelector(".sn").textContent = n;
+      const [w, r] = row.querySelectorAll("input"), [lw, lr] = last.querySelectorAll("input");
+      w.name = `w_${id}_${n}`; r.name = `r_${id}_${n}`; w.value = lw.value; r.value = lr.value;
+      w.setAttribute("aria-label", w.getAttribute("aria-label").replace(/set \d+/, `set ${n}`));
+      r.setAttribute("aria-label", r.getAttribute("aria-label").replace(/set \d+/, `set ${n}`));
+      last.after(row);
+    }
+    fixSets(sets);
   });
 
   // Select the whole value when tapping a number field, so typing replaces it.

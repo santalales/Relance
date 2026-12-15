@@ -635,7 +635,7 @@ func TestHumanType(t *testing.T) {
 	}
 }
 
-// While logging: drop a planned exercise, add one, add a set; the routine stays.
+// While logging: drop a planned exercise, add one, add a set, remove the last; the routine stays.
 func TestLogChangesOnTheFly(t *testing.T) {
 	app := testApp(t, at(2026, 12, 15))
 	h := as(t, app, ownerID)
@@ -661,6 +661,14 @@ func TestLogChangesOnTheFly(t *testing.T) {
 	if body := call(t, h, "POST", path, form).Body.String(); !strings.Contains(body, `name="r_`+fs+`_3"`) {
 		t.Errorf("add set")
 	}
+	// Remove the last set (without JS the form posts back).
+	form.Set("n_"+fs, "3")
+	form.Set("op", "unset:"+fs)
+	body = call(t, h, "POST", path, form).Body.String()
+	if strings.Contains(body, `name="r_`+fs+`_3"`) || !strings.Contains(body, `name="r_`+fs+`_2" value="4"`) {
+		t.Errorf("remove the last set:\n%s", body)
+	}
+	form.Set("n_"+fs, "2")
 	form.Set("op", "add")
 	form.Set("add", rdl)
 	if body := call(t, h, "POST", path, form).Body.String(); !strings.Contains(body, `name="ex" value="`+rdl+`"`) {
@@ -705,8 +713,8 @@ func TestListChanges(t *testing.T) {
 	if body := get(t, h, path); !strings.Contains(body, "Crab walk with band") || !strings.Contains(body, `value="3 × 20"`) {
 		t.Fatalf("change page:\n%s", body)
 	}
-	if body := get(t, h, "/"); !strings.Contains(body, `data-change="/list/`+pid+`?date=2026-12-13"`) {
-		t.Errorf("day page has no long-press target")
+	if body := get(t, h, "/"); !strings.Contains(body, `href="/list/`+pid+`?date=2026-12-13"`) {
+		t.Errorf("day page has no Change link")
 	}
 	crab := strconv.FormatInt(physio.Exercises[0].Exercise.ID, 10)
 	bird := ""
