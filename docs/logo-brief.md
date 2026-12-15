@@ -2,7 +2,7 @@
 
 ## The brand
 
-Relance is a strength and conditioning tracker for cyclists: the gym, mobility, stretching and foam-rolling work that builds a rider's power off the bike. Relance is the French cycling term for a renewed surge of acceleration. The brand is premium, calm and precise, not a loud fitness brand. Full brand identity: `brand-identity.md`.
+Relance is a strength and conditioning tracker created by a cyclist, for everyone: the gym, mobility, stretching and foam-rolling work that builds strength and power. Relance is the French cycling term for a renewed surge of acceleration. The brand is premium, calm and precise, not a loud fitness brand. Full brand identity: `brand-identity.md`.
 
 ## The symbol
 

@@ -2,7 +2,7 @@
 
 ## What Relance is
 
-Relance is a strength and conditioning tracker for cyclists.
+Relance is a strength and conditioning tracker created by a cyclist, for everyone.
 
 - A weekly routine. Gym, mobility, stretching and foam rolling, each with a times-a-week goal.
 - Fast logging. Gym sessions are logged set by set, starting from last time. Mobility, stretching and foam rolling are ticked off with a tap.
