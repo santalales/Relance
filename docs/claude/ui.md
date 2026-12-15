@@ -18,6 +18,7 @@ Loaded from CLAUDE.md. Rules for appearance, layout and interaction. What each s
 - Empty states are a small centred block: one short line, then its action(s) (NN/g, empty states). On Today with no routine: "No routine yet.", "Create your routine" (filled), "Log a workout" (plain).
 - Day page: "Log a workout" is the filled button at the end of the to-do column, except in the no-routine empty state above. A workout card's "Log" button is tonal.
 - The done button on a tap-when-done workout is a square with rounded corners.
+- Every day-page card head ends in the same fixed-width action slot (Log button, done square, or empty when done), so the open/close chevrons line up down the page.
 
 ## Screens
 - Day page: each workout is its own card, closed by default (name, status, and the done button or a Log button); tapping it opens its exercises and actions. On wide screens "To do" / "Not done" is the left column and "Done" the right.
