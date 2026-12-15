@@ -12,8 +12,7 @@ import (
 // --- Log a workout set by set ---
 //
 // The form starts from the workout's planned exercises and last time's
-// sets. Exercises can be added or removed, and sets added or the last one
-// removed, for this
+// sets. Exercises can be added or removed, and sets added or deleted, for this
 // workout only: the routine doesn't change. Those edits post the form back
 // with op set, and it is shown again with what was typed so far.
 
@@ -264,7 +263,8 @@ func (a *App) handleLogSave(w http.ResponseWriter, r *http.Request) {
 	// Changing the form: show it again with what was typed.
 	if op := r.FormValue("op"); op != "" {
 		verb, arg, _ := strings.Cut(op, ":")
-		id, _ := strconv.ParseInt(arg, 10, 64)
+		idText, _, _ := strings.Cut(arg, ":")
+		id, _ := strconv.ParseInt(idText, 10, 64)
 		if verb == "add" {
 			id, _ = strconv.ParseInt(r.FormValue("add"), 10, 64)
 		}
@@ -283,10 +283,21 @@ func (a *App) handleLogSave(w http.ResponseWriter, r *http.Request) {
 					exs[i].Sets = append(exs[i].Sets, logSet{No: len(exs[i].Sets) + 1, Kg: prev.Kg, Reps: prev.Reps})
 				}
 			}
-		case "unset": // the last set
+		case "unset": // "unset:ID:N" deletes set N (the page does it in place when it can)
+			n := 0
+			if _, rest, ok := strings.Cut(arg, ":"); ok {
+				n, _ = strconv.Atoi(rest)
+			}
 			for i := range exs {
-				if exs[i].ID == id && len(exs[i].Sets) > 1 {
-					exs[i].Sets = exs[i].Sets[:len(exs[i].Sets)-1]
+				if exs[i].ID != id || len(exs[i].Sets) < 2 {
+					continue
+				}
+				if n < 1 || n > len(exs[i].Sets) {
+					n = len(exs[i].Sets)
+				}
+				exs[i].Sets = append(exs[i].Sets[:n-1], exs[i].Sets[n:]...)
+				for j := range exs[i].Sets {
+					exs[i].Sets[j].No = j + 1
 				}
 			}
 		case "add":
