@@ -35,5 +35,5 @@ Loaded from CLAUDE.md. What each part of the app does. How it looks is in `ui.md
 
 ## Progress
 - For the exercise picked from a list: estimated 1RM (Epley, sets of 1–10 reps only) and volume (the best single set of the session by kg × reps; most reps in a set for bodyweight). Keep the formulas grounded in the literature cited in README.
-- The chart shows estimated 1RM or volume, one at a time; which one is saved per user. No list of past sessions and no line explaining the calculations. Under the chart, one session's full data: the latest, or the day of a tapped point.
+- One chart with both lines, each shown or hidden by its chip; which are shown is saved per user. No list of past sessions and no line explaining the calculations. Under the chart, one session's full data: the latest, or the day of a tapped point.
 - The list is managed in Settings (chips to remove, search + category filter to add); defaults are Bench Press, Deadlift, Back Squat, Overhead Press, Pull-up.

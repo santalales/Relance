@@ -59,7 +59,7 @@ type dayInfo struct {
 	Latest     bool
 }
 
-// lineChip picks the line the chart shows (one at a time).
+// lineChip shows or hides one line of the chart.
 type lineChip struct {
 	Key, Name, Color string
 	Dashed, On       bool
@@ -71,6 +71,7 @@ type progressData struct {
 	ExID    int64
 	Chart   template.HTML
 	Lines   []lineChip
+	NoneOn  bool
 	Logged  bool
 	Days    []dayInfo // newest first
 }
@@ -81,14 +82,8 @@ var progressLines = []struct{ Key, Name, Color string }{
 	{"volume", "Volume", "orange"},
 }
 
-// shownLine is the line the user last picked: the chart shows one at a time,
-// estimated 1RM unless they chose volume.
-func (a *App) shownLine(u int64) string {
-	if getSetting(a.db, u, "progress_line") == "volume" {
-		return "volume"
-	}
-	return "e1rm"
-}
+// lineOn reports whether the user shows a line (both are on by default).
+func (a *App) lineOn(u int64, key string) bool { return getSetting(a.db, u, "line_off_"+key) == "" }
 
 // lineColor is the user's colour for a line.
 func (a *App) lineColor(u int64, key string) string {
@@ -180,11 +175,7 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 	if len(data.Days) > 0 {
 		data.Days[0].Latest = true
 	}
-	shown := a.shownLine(u)
-	if _, ok := pts[shown]; !ok {
-		shown = "volume"
-	}
-	var line series
+	var lines []series
 	for i, l := range progressLines {
 		if _, ok := pts[l.Key]; !ok {
 			continue
@@ -193,7 +184,7 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 		if l.Key == "volume" && !weighted {
 			name = "Reps"
 		}
-		chip := lineChip{Key: l.Key, Name: name, Color: a.lineColor(u, l.Key), Dashed: i == 1, On: l.Key == shown}
+		chip := lineChip{Key: l.Key, Name: name, Color: a.lineColor(u, l.Key), Dashed: i == 1, On: a.lineOn(u, l.Key)}
 		data.Lines = append(data.Lines, chip)
 		if !chip.On {
 			continue
@@ -207,20 +198,25 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 		if short == "" {
 			short = name
 		}
-		line = series{Key: l.Key, Name: short, Color: chip.Color, Dashed: chip.Dashed, Unit: unitOf[l.Key], Points: withUnit}
+		lines = append(lines, series{Key: l.Key, Name: short, Color: chip.Color, Dashed: chip.Dashed, Unit: unitOf[l.Key], Points: withUnit})
 	}
-	data.Chart = progressChart(line)
+	data.Chart = progressChart(lines)
+	data.NoneOn = len(lines) == 0
 	a.render(w, r, "progress", page{Title: "Progress", Tab: "progress", Data: data})
 }
 
 func (a *App) progressRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /progress", a.handleProgress)
-	// A chip above the chart picks the line it shows.
+	// A chip above the chart shows or hides a line.
 	mux.HandleFunc("POST /progress/line", func(w http.ResponseWriter, r *http.Request) {
 		key := r.FormValue("line")
 		for _, l := range progressLines {
 			if l.Key == key {
-				if err := setSetting(a.db, uid(r), "progress_line", key); err != nil {
+				v := ""
+				if a.lineOn(uid(r), key) {
+					v = "1"
+				}
+				if err := setSetting(a.db, uid(r), "line_off_"+key, v); err != nil {
 					a.fail(w, err)
 					return
 				}

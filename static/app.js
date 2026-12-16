@@ -228,16 +228,17 @@
   }
 
   // Progress chart: hovering a point shows its date and value; tapping one
-  // shows that day's full data in the card under the chart (latest at first).
+  // shows that day's full data in the card under the chart (latest at first)
+  // and marks that day on every line.
   document.querySelectorAll(".chartbox").forEach((box) => {
     const svg = box.querySelector("svg.chart"), tip = box.querySelector(".ctip");
     if (!svg || !tip) return;
     const marks = [...svg.querySelectorAll(".mark[data-x]")], guide = svg.querySelector(".guide");
     if (!marks.length) return;
+    // The point nearest the pointer: by day first, then the nearer line.
     const near = (ev) => {
-      const ctm = svg.getScreenCTM();
-      const px = (ev.clientX - ctm.e) / ctm.a;
-      return marks.reduce((a, b) => (Math.abs(+b.dataset.x - px) < Math.abs(+a.dataset.x - px) ? b : a));
+      const d = (m) => { const r = m.getBoundingClientRect(); return [Math.abs(r.x + r.width / 2 - ev.clientX), Math.abs(r.y + r.height / 2 - ev.clientY)]; };
+      return marks.reduce((a, b) => { const [ax, ay] = d(a), [bx, by] = d(b); return bx < ax - 1 || (Math.abs(bx - ax) <= 1 && by < ay) ? b : a; });
     };
     const hide = () => { tip.hidden = true; svg.classList.remove("hot"); marks.forEach((m) => m.classList.remove("hot")); };
     const show = (m) => {
@@ -256,7 +257,7 @@
       tip.style.top = `${r.top - b.top - 8 - h >= 0 ? r.top - b.top - 8 - h : r.bottom - b.top + 8}px`;
     };
     const pick = (m) => {
-      marks.forEach((o) => o.classList.toggle("sel", o === m));
+      marks.forEach((o) => o.classList.toggle("sel", o.dataset.key === m.dataset.key));
       document.querySelectorAll(".dayinfo").forEach((c) => { c.hidden = c.dataset.key !== m.dataset.key; });
     };
     svg.addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse") show(near(ev)); });
