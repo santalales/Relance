@@ -20,6 +20,9 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 a { color: var(--accent); text-decoration: none; }
+/* No long-press link preview: in the iPhone home-screen app, "Open" from
+   that preview crashes the app back to its start page (an iOS bug). */
+a { -webkit-touch-callout: none; }
 h1 { font-size: 22px; margin: 0; font-weight: 650; }
 h2 { font-size: 17px; margin: 0; font-weight: 600; }
 .wrap {
