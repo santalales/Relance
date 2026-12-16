@@ -11,11 +11,11 @@
 </form>
 {{if .Logged}}
 <section class="card">
-  <form method="post" action="/progress/line" class="lines" aria-label="Line on the chart">
+  <form method="post" action="/progress/line" class="lines" aria-label="Lines on the chart">
     <input type="hidden" name="ex" value="{{.ExID}}">
     {{range .Lines}}<button type="submit" name="line" value="{{.Key}}" class="linechip c-{{.Color}}{{if .Dashed}} dashed{{end}}" aria-pressed="{{if .On}}true{{else}}false{{end}}"><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5"/>{{if .Dashed}}<rect x="7" y="1" width="8" height="8" rx="1.5"/>{{else}}<circle cx="11" cy="5" r="4"/>{{end}}</svg>{{.Name}}</button>{{end}}
   </form>
-  <div class="chartbox">{{.Chart}}<div class="ctip" hidden></div></div>
+  {{if .NoneOn}}<p class="muted">Tap a line above to show it.</p>{{else}}<div class="chartbox">{{.Chart}}<div class="ctip" hidden></div></div>{{end}}
 </section>
 {{range .Days}}<section class="card dayinfo" data-key="{{.Key}}"{{if not .Latest}} hidden{{end}}>
   <div class="row"><h2>{{.Label}}</h2>{{if .Latest}}<span class="sub">Latest</span>{{end}}</div>
