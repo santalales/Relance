@@ -1,4 +1,5 @@
 {{define "content"}}{{with .Data}}
+<div class="chartpage">
 <header class="head between"><h1>Progress</h1><a href="/settings#progress" class="small">Edit list</a></header>
 {{if .Options}}
 <form method="get" action="/progress" class="pick">
@@ -9,19 +10,14 @@
   <noscript><button class="btn" type="submit">Show</button></noscript>
 </form>
 {{if .Logged}}
-<div class="pgrid">
 <section class="card">
   <form method="post" action="/progress/line" class="lines" aria-label="Lines on the chart">
     <input type="hidden" name="ex" value="{{.ExID}}">
     {{range .Lines}}<button type="submit" name="line" value="{{.Key}}" class="linechip c-{{.Color}}{{if .Dashed}} dashed{{end}}" aria-pressed="{{if .On}}true{{else}}false{{end}}"><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5"/>{{if .Dashed}}<rect x="7" y="1" width="8" height="8" rx="1.5"/>{{else}}<circle cx="11" cy="5" r="4"/>{{end}}</svg>{{.Name}}</button>{{end}}
   </form>
-  {{if .NoneOn}}<p class="muted">Tap a line above to show it.</p>{{else}}<div class="chartbox">{{.Chart}}</div>{{end}}
-  {{if .Notes}}<p class="sub">{{range $i, $n := .Notes}}{{if $i}} · {{end}}{{$n}}{{end}}.</p>{{end}}
+  {{if .NoneOn}}<p class="muted">Tap a line above to show it.</p>{{else}}<div class="chartbox">{{.Chart}}<div class="ctip" hidden></div></div>{{end}}
 </section>
-<section class="card">
-  <table class="list">{{range .Sessions}}<tr><td>{{.Date}}</td><td>{{.Sets}}</td></tr>{{end}}</table>
-</section>
-</div>
 {{else}}<section class="card"><h2>{{.Name}}</h2><p class="muted">Nothing logged yet.</p></section>{{end}}
 {{else}}<section class="card"><p class="muted">No exercises chosen. <a href="/settings#progress">Add some</a>.</p></section>{{end}}
+</div>
 {{end}}{{end}}

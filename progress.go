@@ -27,25 +27,26 @@ func e1RM(s SetRec) float64 {
 	return s.Kg * (1 + float64(s.Reps)/30)
 }
 
-// volumeLoad is the session's volume load, Σ kg × reps, the usual stand-in for
-// resistance-training work (Scott et al. 2016, Sports Med 46(5);
-// McBride et al. 2009, JSCR 23(1)). Bodyweight sets count reps instead.
-func volumeLoad(sets []SetRec) (load float64, reps int) {
+// bestSet is the session's heaviest single set by load × reps (the volume
+// load of one set; Scott et al. 2016, Sports Med 46(5)), and the set it came
+// from. Bodyweight sets compare by reps alone, and then load is the reps.
+func bestSet(sets []SetRec, weighted bool) (load float64, from SetRec) {
 	for _, s := range sets {
-		load += s.Kg * float64(s.Reps)
-		reps += s.Reps
+		v := float64(s.Reps)
+		if weighted {
+			v = s.Kg * float64(s.Reps)
+		}
+		if v > load {
+			load, from = v, s
+		}
 	}
-	return load, reps
+	return load, from
 }
 
 type progressOpt struct {
 	ID       int64
 	Name     string
 	Selected bool
-}
-
-type progressRow struct {
-	Date, Sets string
 }
 
 // lineChip is a toggle above the chart for one line.
@@ -55,15 +56,13 @@ type lineChip struct {
 }
 
 type progressData struct {
-	Options  []progressOpt
-	Name     string
-	ExID     int64
-	Chart    template.HTML
-	Lines    []lineChip
-	Notes    []string
-	Logged   bool
-	NoneOn   bool
-	Sessions []progressRow
+	Options []progressOpt
+	Name    string
+	ExID    int64
+	Chart   template.HTML
+	Lines   []lineChip
+	Logged  bool
+	NoneOn  bool
 }
 
 // The two lines of the Progress chart.
@@ -139,12 +138,15 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 			strength = append(strength, point{Date: d, Y: round1(best), Label: kg(math.Round(best)),
 				Title: fmt.Sprintf("%s × %d", kg(from.Kg), from.Reps)})
 		}
-		load, reps := volumeLoad(l.Sets)
-		sets := fmt.Sprintf("%d sets, %d reps", len(l.Sets), reps)
+		load, set := bestSet(l.Sets, weighted)
+		if load <= 0 {
+			continue
+		}
 		if weighted {
-			volume = append(volume, point{Date: d, Y: math.Round(load), Label: kg(math.Round(load)), Title: sets})
+			volume = append(volume, point{Date: d, Y: math.Round(load), Label: kg(math.Round(load)),
+				Title: fmt.Sprintf("%s × %d", kg(set.Kg), set.Reps)})
 		} else {
-			volume = append(volume, point{Date: d, Y: float64(reps), Label: strconv.Itoa(reps), Title: sets})
+			volume = append(volume, point{Date: d, Y: load, Label: strconv.Itoa(set.Reps)})
 		}
 	}
 	pts := map[string][]point{"e1rm": strength, "volume": volume}
@@ -160,7 +162,7 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 		}
 		name := l.Name
 		if l.Key == "volume" && !weighted {
-			name = "Total reps"
+			name = "Reps"
 		}
 		chip := lineChip{Key: l.Key, Name: name, Color: a.lineColor(u, l.Key), Dashed: i == 1, On: a.lineOn(u, l.Key)}
 		data.Lines = append(data.Lines, chip)
@@ -173,24 +175,9 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 			withUnit[j] = p
 		}
 		lines = append(lines, series{Key: l.Key, Name: name, Color: chip.Color, Dashed: chip.Dashed, Unit: unitOf[l.Key], Points: withUnit})
-		switch {
-		case l.Key == "e1rm":
-			data.Notes = append(data.Notes, "1RM: Epley, best set of 1–10 reps")
-		case weighted:
-			data.Notes = append(data.Notes, "Volume: sets × reps × kg")
-		default:
-			data.Notes = append(data.Notes, "Total reps per session")
-		}
 	}
 	data.Chart = progressChart(lines)
 	data.NoneOn = len(lines) == 0
-	if len(lines) > 1 {
-		data.Notes = append([]string{"Change since the first session"}, data.Notes...)
-	}
-	for i := len(h) - 1; i >= 0 && len(data.Sessions) < 8; i-- {
-		d, _ := time.ParseInLocation(dateFmt, h[i].Date, a.loc)
-		data.Sessions = append(data.Sessions, progressRow{Date: d.Format("Mon 2 Jan"), Sets: setsText(h[i].Sets)})
-	}
 	a.render(w, r, "progress", page{Title: "Progress", Tab: "progress", Data: data})
 }
 

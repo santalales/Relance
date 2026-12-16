@@ -622,8 +622,12 @@ func TestProgressMeasures(t *testing.T) {
 			t.Errorf("e1RM(%+v) = %v, want %v", c.s, got, c.want)
 		}
 	}
-	if load, reps := volumeLoad([]SetRec{{1, 70, 6}, {2, 70, 6}, {3, 70, 5}}); load != 1190 || reps != 17 {
-		t.Errorf("volume: %v %d", load, reps)
+	// Volume is the best single set by kg × reps, not the session's sum.
+	if load, from := bestSet([]SetRec{{1, 70, 6}, {2, 75, 5}, {3, 80, 3}}, true); load != 420 || from.Kg != 70 {
+		t.Errorf("volume: %v %+v", load, from)
+	}
+	if load, from := bestSet([]SetRec{{1, 0, 8}, {2, 0, 12}, {3, 0, 10}}, false); load != 12 || from.Reps != 12 {
+		t.Errorf("bodyweight volume: %v %+v", load, from)
 	}
 }
 
@@ -831,6 +835,10 @@ func TestProgressChart(t *testing.T) {
 	body := get(t, h, "/progress?ex="+ex)
 	if !strings.Contains(body, "% vs first") || !strings.Contains(body, "c-blue") || !strings.Contains(body, "c-orange dashed") {
 		t.Errorf("two lines on one indexed axis:\n%s", body)
+	}
+	// Points carry their values for the tip; no session list or formula text.
+	if !strings.Contains(body, `data-day="`) || strings.Contains(body, "Epley") || strings.Contains(body, `class="list"`) {
+		t.Errorf("chart only, with point data:\n%s", body)
 	}
 	// Hide volume: the 1RM line alone, in kg.
 	if rec := call(t, h, "POST", "/progress/line", url.Values{"line": {"volume"}, "ex": {ex}}); rec.Header().Get("Location") != "/progress?ex="+ex {

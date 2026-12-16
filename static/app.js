@@ -227,5 +227,50 @@
     });
   }
 
+  // Progress chart: hover (or tap) near a day shows its values and marks its points.
+  document.querySelectorAll(".chartbox").forEach((box) => {
+    const svg = box.querySelector("svg.chart"), tip = box.querySelector(".ctip");
+    if (!svg || !tip) return;
+    const marks = [...svg.querySelectorAll(".mark[data-x]")], guide = svg.querySelector(".guide");
+    const xs = [...new Set(marks.map((m) => +m.dataset.x))];
+    const hide = () => { tip.hidden = true; svg.classList.remove("hot"); marks.forEach((m) => m.classList.remove("hot")); };
+    const show = (ev) => {
+      const ctm = svg.getScreenCTM();
+      if (!ctm || !xs.length) return;
+      const px = (ev.clientX - ctm.e) / ctm.a;
+      const x = xs.reduce((a, b) => (Math.abs(b - px) < Math.abs(a - px) ? b : a));
+      const on = marks.filter((m) => +m.dataset.x === x);
+      marks.forEach((m) => m.classList.toggle("hot", on.includes(m)));
+      guide.setAttribute("x1", x); guide.setAttribute("x2", x);
+      svg.classList.add("hot");
+      tip.replaceChildren();
+      const day = document.createElement("b");
+      day.textContent = on[0].dataset.day;
+      tip.append(day);
+      on.forEach((m) => {
+        const row = document.createElement("div"), dot = document.createElement("i");
+        dot.className = m.tagName === "rect" ? "sq" : "";
+        dot.style.setProperty("--c", getComputedStyle(m).fill);
+        row.append(dot, `${m.dataset.name}: ${m.dataset.v}`);
+        if (m.dataset.t) { const t = document.createElement("span"); t.textContent = m.dataset.t; row.append(" ", t); }
+        tip.append(row);
+      });
+      tip.hidden = false;
+      // Beside the point, flipped to the other side near the right edge.
+      const left = x * ctm.a + ctm.e - box.getBoundingClientRect().left;
+      const w = tip.offsetWidth;
+      tip.style.left = `${left + 12 + w > box.clientWidth ? Math.max(0, left - 12 - w) : left + 12}px`;
+      // Above or below the day's points, so the tip never covers them.
+      const ys = on.map((m) => m.getBoundingClientRect()), top = box.getBoundingClientRect().top;
+      const hi = Math.min(...ys.map((r) => r.top)) - top, lo = Math.max(...ys.map((r) => r.bottom)) - top;
+      const h = tip.offsetHeight;
+      tip.style.top = `${hi - 10 - h >= 0 ? hi - 10 - h : Math.min(box.clientHeight - h, lo + 10)}px`;
+    };
+    svg.addEventListener("pointermove", show);
+    svg.addEventListener("pointerdown", show);
+    svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") hide(); });
+    document.addEventListener("pointerdown", (ev) => { if (!box.contains(ev.target)) hide(); });
+  });
+
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 })();

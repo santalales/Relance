@@ -34,6 +34,7 @@ Loaded from CLAUDE.md. What each part of the app does. How it looks is in `ui.md
 - More detail on `/activity/{id}`, from the synced `activities` columns; a complement to intervals.icu, not a copy.
 
 ## Progress
-- For the exercise picked from a list: estimated 1RM (Epley, sets of 1–10 reps only) and volume load (Σ kg × reps; total reps for bodyweight). Keep the formulas grounded in the literature cited in README.
+- For the exercise picked from a list: estimated 1RM (Epley, sets of 1–10 reps only) and volume (the best single set of the session by kg × reps; most reps in a set for bodyweight). Keep the formulas grounded in the literature cited in README.
+- Only the chart: no list of past sessions under it and no line explaining the calculations. Hovering or tapping a point shows that day's values.
 - Which lines are shown is saved per user.
 - The list is managed in Settings (chips to remove, search + category filter to add); defaults are Bench Press, Deadlift, Back Squat, Overhead Press, Pull-up.

@@ -5,6 +5,7 @@ Loaded from CLAUDE.md. Rules for appearance, layout and interaction. What each s
 ## Principles
 - Fast and minimal. No extra panels, summaries or numbers nobody asked for. iPhone home-screen web app first.
 - Phone and computer work the same way: no long press or right-click.
+- Spacing comes from one scale in app.css (`--gap` between blocks, `--gap-in` inside a block, `--gap-s` between small items, `--pad` inside cards and at the page edge), with one set of values for phones and one for computers (≥900px). Use these, never a one-off margin or gap.
 - No `<details>` disclosure triangles: our own `.fold` cards instead.
 
 ## Layout
@@ -23,7 +24,7 @@ Loaded from CLAUDE.md. Rules for appearance, layout and interaction. What each s
 - Day page: each workout is its own card, closed by default (name, status, and its Log or Done button); tapping it opens its exercises and actions. On wide screens "To do" / "Not done" is the left column and "Done" the right.
 - Week tab: one week only, in the app's own style: never a month, and not a copy of intervals.icu's calendar.
 - Routine editor: three pages (overview → kind → workout). Keep it that way: no long single page.
-- Progress chart: one chart, never two y-axes. With both lines on, each is indexed to its first session (% change) with its real latest value labelled at its end; one line alone uses its own unit. Chips above the chart show/hide each line. Colours are picked in Settings from `chartColors` (validated palette), never the same for both. Identity never by colour alone: 1RM solid with round dots, volume dashed with square dots.
+- Progress chart: one chart, never two y-axes. With both lines on, each is indexed to its first session (% change) with its real latest value labelled at its end; one line alone uses its own unit. Chips above the chart show/hide each line. Colours are picked in Settings from `chartColors` (validated palette), never the same for both. Identity never by colour alone: 1RM solid with round dots, volume dashed with square dots. Each point shows its day's values on hover or tap, in a small tip beside it.
 - Durations show as hh:mm:ss (`hms`).
 
 ## Brand

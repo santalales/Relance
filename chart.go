@@ -192,6 +192,7 @@ func progressChart(lines []series) template.HTML {
 		}
 	}
 
+	fmt.Fprintf(&b, `<line class="guide" x1="0" x2="0" y1="%g" y2="%g"/>`, mt, H-mb)
 	for i, s := range shown {
 		fmt.Fprintf(&b, `<g class="series c-%s%s">`, s.Color, map[bool]string{true: " dashed"}[s.Dashed])
 		var path strings.Builder
@@ -203,13 +204,17 @@ func progressChart(lines []series) template.HTML {
 			fmt.Fprintf(&path, "%s%.1f %.1f", cmd, x(p.Date), y(val(s, p)))
 		}
 		fmt.Fprintf(&b, `<path class="line" d="%s"/>`, path.String())
+		// Each point carries its values for the hover/tap tip (app.js); the
+		// <title> is the fallback without JS.
 		for _, p := range s.Points {
 			title := html.EscapeString(strings.TrimSuffix(p.Date.Format("Mon 2 Jan")+" · "+s.Name+": "+p.Label+" · "+p.Title, " · "))
 			cx, cy := x(p.Date), y(val(s, p))
+			data := fmt.Sprintf(`data-x="%.1f" data-day="%s" data-name="%s" data-v="%s" data-t="%s"`, cx, p.Date.Format("Mon 2 Jan"),
+				html.EscapeString(s.Name), html.EscapeString(p.Label), html.EscapeString(p.Title))
 			if s.Dashed {
-				fmt.Fprintf(&b, `<rect class="mark" x="%.1f" y="%.1f" width="8" height="8" rx="1.5"><title>%s</title></rect>`, cx-4, cy-4, title)
+				fmt.Fprintf(&b, `<rect class="mark" x="%.1f" y="%.1f" width="8" height="8" rx="1.5" %s><title>%s</title></rect>`, cx-4, cy-4, data, title)
 			} else {
-				fmt.Fprintf(&b, `<circle class="mark" cx="%.1f" cy="%.1f" r="4.5"><title>%s</title></circle>`, cx, cy, title)
+				fmt.Fprintf(&b, `<circle class="mark" cx="%.1f" cy="%.1f" r="4.5" %s><title>%s</title></circle>`, cx, cy, data, title)
 			}
 		}
 		last := s.Points[len(s.Points)-1]
