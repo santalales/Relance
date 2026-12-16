@@ -44,7 +44,7 @@ Each person signs in with a name and password and sees only their own routine, w
 
 Any Linux server with Docker works. Oracle Cloud's Always Free tier is a good fit: it doesn't sleep, and it has a Jerusalem region.
 
-The server never compiles anything. Every push to `main` makes GitHub Actions run the tests and build the image (`.github/workflows/image.yml`), which it publishes as `ghcr.io/santalales/training-app:latest`; the server only pulls it. That is what makes the 1 GB AMD micro VM enough.
+The server never compiles anything. Every push to `main` makes GitHub Actions run the tests and build the image (`.github/workflows/image.yml`), which it publishes as `ghcr.io/santalales/relance:latest`; the server only pulls it. That is what makes the 1 GB AMD micro VM enough.
 
 1. **Server**: create an Always Free VM (Ubuntu; the Ampere A1 shape, or the AMD micro shape if A1 has no capacity). In its subnet's security list allow TCP 80 and 443, and on the VM: `sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT && sudo netfilter-persistent save`.
 2. **Docker**: `curl -fsSL https://get.docker.com | sh`, then `sudo usermod -aG docker $USER` and log in again.
