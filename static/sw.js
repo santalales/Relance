@@ -1,10 +1,10 @@
 // Service worker: static files come from cache (they are versioned),
 // pages from the network with the last copy as an offline fallback.
-const CACHE = "relance-v20";
+const CACHE = "relance-v21";
 
 self.addEventListener("install", (ev) => {
   ev.waitUntil(caches.open(CACHE).then((c) => c.addAll([
-    "/static/app.css?v=20", "/static/app.js?v=20", "/static/icon-180.png?v=20", "/static/icon-192.png?v=20", "/static/favicon.svg?v=20",
+    "/static/app.css?v=21", "/static/app.js?v=21", "/static/icon-180.png?v=21", "/static/icon-192.png?v=21", "/static/favicon.svg?v=21",
   ])));
   self.skipWaiting();
 });

@@ -20,6 +20,9 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 a { color: var(--accent); text-decoration: none; }
+/* No long-press link preview: in the iPhone home-screen app, "Open" from
+   that preview crashes the app back to its start page (an iOS bug). */
+a { -webkit-touch-callout: none; }
 h1 { font-size: 22px; margin: 0; font-weight: 650; }
 h2 { font-size: 17px; margin: 0; font-weight: 600; }
 .wrap {
@@ -113,6 +116,11 @@ h2 { font-size: 17px; margin: 0; font-weight: 600; }
 .chart { width: 100%; height: auto; display: block; overflow: visible; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .tick { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+
+/* A solid strip under the iPhone status bar. iOS 26 blurs page content
+   under the status bar unless a fixed element sits at the top edge; with
+   this strip it draws a plain bar in the page colour instead. */
+.statusbar { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 20; pointer-events: none; }
 
 /* Bottom tab bar */
 .tabs {
