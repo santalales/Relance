@@ -366,9 +366,7 @@ a.act[href] span:first-child { color: var(--accent); }
 .chart .mark { transition: transform .1s; transform-box: fill-box; transform-origin: center; }
 .chart .mark.hot { transform: scale(1.5); }
 .ctip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-  padding: 8px 10px; font-size: 13px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0,0,0,.18); white-space: nowrap; font-variant-numeric: tabular-nums; z-index: 1; }
-.ctip b { display: block; font-weight: 600; margin-bottom: 2px; }
-.ctip div { display: flex; align-items: center; gap: var(--gap-s); }
-.ctip i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
-.ctip i.sq { border-radius: 1.5px; }
+  padding: 6px 10px; font-size: 13px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0,0,0,.18); white-space: nowrap; font-variant-numeric: tabular-nums; z-index: 1; }
 .ctip span { color: var(--muted); }
+.chart .mark.sel { stroke: var(--fg); }
+.card[hidden] { display: none; }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"html/template"
 	"math"
 	"net/http"
@@ -49,7 +48,18 @@ type progressOpt struct {
 	Selected bool
 }
 
-// lineChip is a toggle above the chart for one line.
+// dayInfo is one session's full data, shown under the chart: the latest one
+// at first, the day of a tapped point after that.
+type dayInfo struct {
+	Key, Label string // YYYY-MM-DD and "Tue 1 Dec"
+	Sets       []SetRec
+	E1RM       string // "" when no set counts (bodyweight or over 10 reps)
+	Volume     string
+	VolName    string // "Volume", or "Reps" for bodyweight
+	Latest     bool
+}
+
+// lineChip picks the line the chart shows (one at a time).
 type lineChip struct {
 	Key, Name, Color string
 	Dashed, On       bool
@@ -62,7 +72,7 @@ type progressData struct {
 	Chart   template.HTML
 	Lines   []lineChip
 	Logged  bool
-	NoneOn  bool
+	Days    []dayInfo // newest first
 }
 
 // The two lines of the Progress chart.
@@ -71,8 +81,14 @@ var progressLines = []struct{ Key, Name, Color string }{
 	{"volume", "Volume", "orange"},
 }
 
-// lineOn reports whether the user shows a line (both are on by default).
-func (a *App) lineOn(u int64, key string) bool { return getSetting(a.db, u, "line_off_"+key) == "" }
+// shownLine is the line the user last picked: the chart shows one at a time,
+// estimated 1RM unless they chose volume.
+func (a *App) shownLine(u int64) string {
+	if getSetting(a.db, u, "progress_line") == "volume" {
+		return "volume"
+	}
+	return "e1rm"
+}
 
 // lineColor is the user's colour for a line.
 func (a *App) lineColor(u int64, key string) string {
@@ -128,23 +144,29 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 	var strength, volume []point
 	for _, l := range h {
 		d, _ := time.ParseInLocation(dateFmt, l.Date, a.loc)
-		best, from := 0.0, SetRec{}
+		best := 0.0
 		for _, s := range l.Sets {
-			if v := e1RM(s); v > best {
-				best, from = v, s
-			}
+			best = math.Max(best, e1RM(s))
 		}
 		if best > 0 {
-			strength = append(strength, point{Date: d, Y: round1(best), Label: kg(math.Round(best)),
-				Title: fmt.Sprintf("%s × %d", kg(from.Kg), from.Reps)})
+			strength = append(strength, point{Date: d, Y: round1(best), Label: kg(math.Round(best))})
 		}
 		load, set := bestSet(l.Sets, weighted)
+		day := dayInfo{Key: l.Date, Label: d.Format("Mon 2 Jan"), Sets: l.Sets, VolName: "Volume"}
+		if best > 0 && weighted {
+			day.E1RM = kg(math.Round(best)) + " kg"
+		}
+		if weighted {
+			day.Volume = kg(math.Round(load)) + " kg"
+		} else {
+			day.Volume, day.VolName = strconv.Itoa(set.Reps)+" reps", "Reps"
+		}
+		data.Days = append([]dayInfo{day}, data.Days...)
 		if load <= 0 {
 			continue
 		}
 		if weighted {
-			volume = append(volume, point{Date: d, Y: math.Round(load), Label: kg(math.Round(load)),
-				Title: fmt.Sprintf("%s × %d", kg(set.Kg), set.Reps)})
+			volume = append(volume, point{Date: d, Y: math.Round(load), Label: kg(math.Round(load))})
 		} else {
 			volume = append(volume, point{Date: d, Y: load, Label: strconv.Itoa(set.Reps)})
 		}
@@ -155,7 +177,14 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 		delete(pts, "e1rm")
 		unitOf["volume"] = "reps"
 	}
-	var lines []series
+	if len(data.Days) > 0 {
+		data.Days[0].Latest = true
+	}
+	shown := a.shownLine(u)
+	if _, ok := pts[shown]; !ok {
+		shown = "volume"
+	}
+	var line series
 	for i, l := range progressLines {
 		if _, ok := pts[l.Key]; !ok {
 			continue
@@ -164,7 +193,7 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 		if l.Key == "volume" && !weighted {
 			name = "Reps"
 		}
-		chip := lineChip{Key: l.Key, Name: name, Color: a.lineColor(u, l.Key), Dashed: i == 1, On: a.lineOn(u, l.Key)}
+		chip := lineChip{Key: l.Key, Name: name, Color: a.lineColor(u, l.Key), Dashed: i == 1, On: l.Key == shown}
 		data.Lines = append(data.Lines, chip)
 		if !chip.On {
 			continue
@@ -174,25 +203,24 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 			p.Label += " " + unitOf[l.Key]
 			withUnit[j] = p
 		}
-		lines = append(lines, series{Key: l.Key, Name: name, Color: chip.Color, Dashed: chip.Dashed, Unit: unitOf[l.Key], Points: withUnit})
+		short := map[string]string{"e1rm": "e1RM"}[l.Key]
+		if short == "" {
+			short = name
+		}
+		line = series{Key: l.Key, Name: short, Color: chip.Color, Dashed: chip.Dashed, Unit: unitOf[l.Key], Points: withUnit}
 	}
-	data.Chart = progressChart(lines)
-	data.NoneOn = len(lines) == 0
+	data.Chart = progressChart(line)
 	a.render(w, r, "progress", page{Title: "Progress", Tab: "progress", Data: data})
 }
 
 func (a *App) progressRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /progress", a.handleProgress)
-	// A chip above the chart shows or hides a line.
+	// A chip above the chart picks the line it shows.
 	mux.HandleFunc("POST /progress/line", func(w http.ResponseWriter, r *http.Request) {
 		key := r.FormValue("line")
 		for _, l := range progressLines {
 			if l.Key == key {
-				v := ""
-				if a.lineOn(uid(r), key) {
-					v = "1"
-				}
-				if err := setSetting(a.db, uid(r), "line_off_"+key, v); err != nil {
+				if err := setSetting(a.db, uid(r), "progress_line", key); err != nil {
 					a.fail(w, err)
 					return
 				}

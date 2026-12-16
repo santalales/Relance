@@ -227,48 +227,41 @@
     });
   }
 
-  // Progress chart: hover (or tap) near a day shows its values and marks its points.
+  // Progress chart: hovering a point shows its date and value; tapping one
+  // shows that day's full data in the card under the chart (latest at first).
   document.querySelectorAll(".chartbox").forEach((box) => {
     const svg = box.querySelector("svg.chart"), tip = box.querySelector(".ctip");
     if (!svg || !tip) return;
     const marks = [...svg.querySelectorAll(".mark[data-x]")], guide = svg.querySelector(".guide");
-    const xs = [...new Set(marks.map((m) => +m.dataset.x))];
-    const hide = () => { tip.hidden = true; svg.classList.remove("hot"); marks.forEach((m) => m.classList.remove("hot")); };
-    const show = (ev) => {
+    if (!marks.length) return;
+    const near = (ev) => {
       const ctm = svg.getScreenCTM();
-      if (!ctm || !xs.length) return;
       const px = (ev.clientX - ctm.e) / ctm.a;
-      const x = xs.reduce((a, b) => (Math.abs(b - px) < Math.abs(a - px) ? b : a));
-      const on = marks.filter((m) => +m.dataset.x === x);
-      marks.forEach((m) => m.classList.toggle("hot", on.includes(m)));
+      return marks.reduce((a, b) => (Math.abs(+b.dataset.x - px) < Math.abs(+a.dataset.x - px) ? b : a));
+    };
+    const hide = () => { tip.hidden = true; svg.classList.remove("hot"); marks.forEach((m) => m.classList.remove("hot")); };
+    const show = (m) => {
+      const ctm = svg.getScreenCTM(), x = +m.dataset.x;
+      marks.forEach((o) => o.classList.toggle("hot", o === m));
       guide.setAttribute("x1", x); guide.setAttribute("x2", x);
       svg.classList.add("hot");
-      tip.replaceChildren();
-      const day = document.createElement("b");
-      day.textContent = on[0].dataset.day;
-      tip.append(day);
-      on.forEach((m) => {
-        const row = document.createElement("div"), dot = document.createElement("i");
-        dot.className = m.tagName === "rect" ? "sq" : "";
-        dot.style.setProperty("--c", getComputedStyle(m).fill);
-        row.append(dot, `${m.dataset.name}: ${m.dataset.v}`);
-        if (m.dataset.t) { const t = document.createElement("span"); t.textContent = m.dataset.t; row.append(" ", t); }
-        tip.append(row);
-      });
+      const day = document.createElement("span");
+      day.textContent = `${m.dataset.day} · `;
+      tip.replaceChildren(day, `${m.dataset.name}: ${m.dataset.v}`);
       tip.hidden = false;
-      // Beside the point, flipped to the other side near the right edge.
-      const left = x * ctm.a + ctm.e - box.getBoundingClientRect().left;
-      const w = tip.offsetWidth;
+      // Beside the point (flipped near the right edge), above it or else below.
+      const b = box.getBoundingClientRect(), r = m.getBoundingClientRect();
+      const left = x * ctm.a + ctm.e - b.left, w = tip.offsetWidth, h = tip.offsetHeight;
       tip.style.left = `${left + 12 + w > box.clientWidth ? Math.max(0, left - 12 - w) : left + 12}px`;
-      // Above or below the day's points, so the tip never covers them.
-      const ys = on.map((m) => m.getBoundingClientRect()), top = box.getBoundingClientRect().top;
-      const hi = Math.min(...ys.map((r) => r.top)) - top, lo = Math.max(...ys.map((r) => r.bottom)) - top;
-      const h = tip.offsetHeight;
-      tip.style.top = `${hi - 10 - h >= 0 ? hi - 10 - h : Math.min(box.clientHeight - h, lo + 10)}px`;
+      tip.style.top = `${r.top - b.top - 8 - h >= 0 ? r.top - b.top - 8 - h : r.bottom - b.top + 8}px`;
     };
-    svg.addEventListener("pointermove", show);
-    svg.addEventListener("pointerdown", show);
+    const pick = (m) => {
+      marks.forEach((o) => o.classList.toggle("sel", o === m));
+      document.querySelectorAll(".dayinfo").forEach((c) => { c.hidden = c.dataset.key !== m.dataset.key; });
+    };
+    svg.addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse") show(near(ev)); });
     svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") hide(); });
+    svg.addEventListener("click", (ev) => { const m = near(ev); show(m); pick(m); });
     document.addEventListener("pointerdown", (ev) => { if (!box.contains(ev.target)) hide(); });
   });
 
