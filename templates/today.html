@@ -31,7 +31,7 @@
 </div>
 {{end}}{{end}}
 
-{{define "act"}}<a class="act{{if .Planned}} plan{{end}}"{{if .URL}} href="{{.URL}}"{{end}}><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></a>{{end}}
+{{define "act"}}<a class="act{{if .Planned}} plan{{end}}"{{if .URL}} href="{{.URL}}"{{if .External}} target="_blank" rel="noopener"{{end}}{{end}}><span>{{.Name}}</span><span class="muted">{{.Detail}}</span></a>{{end}}
 
 {{define "setscard"}}<section class="card fold{{if .Done}} done{{end}}">
   <div class="row fhead">
