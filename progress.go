@@ -4,7 +4,6 @@ import (
 	"html/template"
 	"math"
 	"net/http"
-	"net/url"
 	"strconv"
 	"time"
 )
@@ -59,35 +58,25 @@ type dayInfo struct {
 	Latest     bool
 }
 
-// lineChip picks the line the chart shows (one at a time).
-type lineChip struct {
-	Key, Name, Color string
-	Dashed, On       bool
+// progressChartBlock is one chart card: estimated 1RM, then volume.
+type progressChartBlock struct {
+	Name  string
+	Chart template.HTML
 }
 
 type progressData struct {
 	Options []progressOpt
 	Name    string
 	ExID    int64
-	Chart   template.HTML
-	Lines   []lineChip
+	Charts  []progressChartBlock
 	Logged  bool
 	Days    []dayInfo // newest first
 }
 
-// The two lines of the Progress chart.
+// The two Progress charts, each one line.
 var progressLines = []struct{ Key, Name, Color string }{
 	{"e1rm", "Estimated 1RM", "blue"},
 	{"volume", "Volume", "orange"},
-}
-
-// shownLine is the line the user last picked: the chart shows one at a time,
-// estimated 1RM unless they chose volume.
-func (a *App) shownLine(u int64) string {
-	if getSetting(a.db, u, "progress_line") == "volume" {
-		return "volume"
-	}
-	return "e1rm"
 }
 
 // lineColor is the user's colour for a line.
@@ -180,11 +169,6 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 	if len(data.Days) > 0 {
 		data.Days[0].Latest = true
 	}
-	shown := a.shownLine(u)
-	if _, ok := pts[shown]; !ok {
-		shown = "volume"
-	}
-	var line series
 	for i, l := range progressLines {
 		if _, ok := pts[l.Key]; !ok {
 			continue
@@ -192,11 +176,6 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 		name := l.Name
 		if l.Key == "volume" && !weighted {
 			name = "Reps"
-		}
-		chip := lineChip{Key: l.Key, Name: name, Color: a.lineColor(u, l.Key), Dashed: i == 1, On: l.Key == shown}
-		data.Lines = append(data.Lines, chip)
-		if !chip.On {
-			continue
 		}
 		withUnit := make([]point, len(pts[l.Key]))
 		for j, p := range pts[l.Key] {
@@ -207,27 +186,14 @@ func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
 		if short == "" {
 			short = name
 		}
-		line = series{Key: l.Key, Name: short, Color: chip.Color, Dashed: chip.Dashed, Unit: unitOf[l.Key], Points: withUnit}
+		data.Charts = append(data.Charts, progressChartBlock{Name: name, Chart: progressChart(series{Key: l.Key, Name: short,
+			Color: a.lineColor(u, l.Key), Dashed: i == 1, Unit: unitOf[l.Key], Points: withUnit})})
 	}
-	data.Chart = progressChart(line)
 	a.render(w, r, "progress", page{Title: "Progress", Tab: "progress", Data: data})
 }
 
 func (a *App) progressRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /progress", a.handleProgress)
-	// A chip above the chart picks the line it shows.
-	mux.HandleFunc("POST /progress/line", func(w http.ResponseWriter, r *http.Request) {
-		key := r.FormValue("line")
-		for _, l := range progressLines {
-			if l.Key == key {
-				if err := setSetting(a.db, uid(r), "progress_line", key); err != nil {
-					a.fail(w, err)
-					return
-				}
-			}
-		}
-		http.Redirect(w, r, "/progress?ex="+url.QueryEscape(r.FormValue("ex")), http.StatusSeeOther)
-	})
 	// A line's colour, from Settings. The other line never gets the same one.
 	mux.HandleFunc("POST /settings/line-color", func(w http.ResponseWriter, r *http.Request) {
 		u := uid(r)

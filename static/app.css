@@ -346,15 +346,6 @@ a.act[href] span:first-child { color: var(--accent); }
 .chart .series.dashed .line { stroke-dasharray: 5 4; }
 .chart .series .mark { fill: var(--c); stroke: var(--panel); stroke-width: 2; }
 .chart .end { fill: var(--fg); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.lines { display: flex; flex-wrap: wrap; gap: var(--gap-s); }
-.linechip { display: inline-flex; align-items: center; gap: var(--gap-s); font: inherit; font-size: 14px; font-weight: 600; color: var(--fg); background: var(--bg);
-  border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; cursor: pointer; min-height: 36px; }
-.linechip svg { width: 22px; height: 10px; overflow: visible; }
-.linechip svg line { stroke: var(--c); stroke-width: 2; }
-.linechip.dashed svg line { stroke-dasharray: 4 3; }
-.linechip svg circle, .linechip svg rect { fill: var(--c); }
-.linechip[aria-pressed="false"] { color: var(--muted); background: transparent; border-style: dashed; }
-.linechip[aria-pressed="false"] svg { opacity: .35; }
 .swatches { display: flex; align-items: center; gap: var(--gap-s); flex-wrap: wrap; }
 .swatches > .small { flex: 1 0 100%; color: var(--muted); }
 .swatch input { position: absolute; opacity: 0; pointer-events: none; }

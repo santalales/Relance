@@ -827,8 +827,8 @@ func TestDayTodoFirst(t *testing.T) {
 	}
 }
 
-// One chart, one line at a time (e1RM unless volume is picked); the latest
-// session's full data under it; colours are the user's.
+// Two charts on the page, e1RM then volume, each in its own unit; the latest
+// session's full data under them; colours are the user's.
 func TestProgressChart(t *testing.T) {
 	app := testApp(t, at(2026, 12, 13))
 	h := as(t, app, ownerID)
@@ -837,21 +837,14 @@ func TestProgressChart(t *testing.T) {
 	ex := strconv.FormatInt(fs, 10)
 	call(t, h, "POST", "/settings/progress", url.Values{"add": {ex}})
 	body := get(t, h, "/progress?ex="+ex)
-	if !strings.Contains(body, `class="series c-blue"`) || strings.Contains(body, `class="series c-orange`) || !strings.Contains(body, `data-name="e1RM"`) {
-		t.Errorf("e1RM line alone:\n%s", body)
+	i, j := strings.Index(body, `class="series c-blue"`), strings.Index(body, `class="series c-orange dashed"`)
+	if i < 0 || j < i || strings.Count(body, `<svg class="chart"`) != 2 || strings.Contains(body, "% vs first") {
+		t.Errorf("e1RM chart then volume chart:\n%s", body)
 	}
 	// Points carry date and value; one card per session, only the latest shown; no formula text.
 	if !strings.Contains(body, `data-key="`) || strings.Contains(body, "Epley") || !strings.Contains(body, `<span class="sub">Latest</span>`) ||
 		strings.Count(body, `class="card dayinfo"`) != strings.Count(body, `class="card dayinfo" data-key="20`) {
 		t.Errorf("point data and day cards:\n%s", body)
-	}
-	// Pick volume: that line alone, in kg.
-	if rec := call(t, h, "POST", "/progress/line", url.Values{"line": {"volume"}, "ex": {ex}}); rec.Header().Get("Location") != "/progress?ex="+ex {
-		t.Errorf("pick: %s", rec.Header().Get("Location"))
-	}
-	body = get(t, h, "/progress?ex="+ex)
-	if !strings.Contains(body, `class="series c-orange dashed"`) || strings.Contains(body, `class="series c-blue"`) || !strings.Contains(body, " kg</text>") {
-		t.Errorf("volume alone:\n%s", body)
 	}
 	// Picking the other line's colour swaps the two.
 	call(t, h, "POST", "/settings/line-color", url.Values{"line": {"e1rm"}, "color": {"orange"}})

@@ -228,7 +228,8 @@
   }
 
   // Progress chart: hovering a point shows its date and value; tapping one
-  // shows that day's full data in the card under the chart (latest at first).
+  // shows that day's full data in the card under the charts (latest at first)
+  // and marks that day on both charts.
   document.querySelectorAll(".chartbox").forEach((box) => {
     const svg = box.querySelector("svg.chart"), tip = box.querySelector(".ctip");
     if (!svg || !tip) return;
@@ -256,7 +257,7 @@
       tip.style.top = `${r.top - b.top - 8 - h >= 0 ? r.top - b.top - 8 - h : r.bottom - b.top + 8}px`;
     };
     const pick = (m) => {
-      marks.forEach((o) => o.classList.toggle("sel", o === m));
+      document.querySelectorAll(".chart .mark").forEach((o) => o.classList.toggle("sel", o.dataset.key === m.dataset.key));
       document.querySelectorAll(".dayinfo").forEach((c) => { c.hidden = c.dataset.key !== m.dataset.key; });
     };
     svg.addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse") show(near(ev)); });
