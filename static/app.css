@@ -114,6 +114,11 @@ h2 { font-size: 17px; margin: 0; font-weight: 600; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .tick { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 
+/* A solid strip under the iPhone status bar. iOS 26 blurs page content
+   under the status bar unless a fixed element sits at the top edge; with
+   this strip it draws a plain bar in the page colour instead. */
+.statusbar { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 20; pointer-events: none; }
+
 /* Bottom tab bar */
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center;
