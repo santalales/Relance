@@ -622,8 +622,12 @@ func TestProgressMeasures(t *testing.T) {
 			t.Errorf("e1RM(%+v) = %v, want %v", c.s, got, c.want)
 		}
 	}
-	if load, reps := volumeLoad([]SetRec{{1, 70, 6}, {2, 70, 6}, {3, 70, 5}}); load != 1190 || reps != 17 {
-		t.Errorf("volume: %v %d", load, reps)
+	// Volume is the best single set by kg × reps, not the session's sum.
+	if load, from := bestSet([]SetRec{{1, 70, 6}, {2, 75, 5}, {3, 80, 3}}, true); load != 420 || from.Kg != 70 {
+		t.Errorf("volume: %v %+v", load, from)
+	}
+	if load, from := bestSet([]SetRec{{1, 0, 8}, {2, 0, 12}, {3, 0, 10}}, false); load != 12 || from.Reps != 12 {
+		t.Errorf("bodyweight volume: %v %+v", load, from)
 	}
 }
 
@@ -820,7 +824,8 @@ func TestDayTodoFirst(t *testing.T) {
 	}
 }
 
-// One chart: both lines indexed on one axis; each can be hidden; colours are the user's.
+// One chart, one line at a time (e1RM unless volume is picked); the latest
+// session's full data under it; colours are the user's.
 func TestProgressChart(t *testing.T) {
 	app := testApp(t, at(2026, 12, 13))
 	h := as(t, app, ownerID)
@@ -829,20 +834,21 @@ func TestProgressChart(t *testing.T) {
 	ex := strconv.FormatInt(fs, 10)
 	call(t, h, "POST", "/settings/progress", url.Values{"add": {ex}})
 	body := get(t, h, "/progress?ex="+ex)
-	if !strings.Contains(body, "% vs first") || !strings.Contains(body, "c-blue") || !strings.Contains(body, "c-orange dashed") {
-		t.Errorf("two lines on one indexed axis:\n%s", body)
+	if !strings.Contains(body, `class="series c-blue"`) || strings.Contains(body, `class="series c-orange`) || !strings.Contains(body, `data-name="e1RM"`) {
+		t.Errorf("e1RM line alone:\n%s", body)
 	}
-	// Hide volume: the 1RM line alone, in kg.
+	// Points carry date and value; one card per session, only the latest shown; no formula text.
+	if !strings.Contains(body, `data-key="`) || strings.Contains(body, "Epley") || !strings.Contains(body, `<span class="sub">Latest</span>`) ||
+		strings.Count(body, `class="card dayinfo"`) != strings.Count(body, `class="card dayinfo" data-key="20`) {
+		t.Errorf("point data and day cards:\n%s", body)
+	}
+	// Pick volume: that line alone, in kg.
 	if rec := call(t, h, "POST", "/progress/line", url.Values{"line": {"volume"}, "ex": {ex}}); rec.Header().Get("Location") != "/progress?ex="+ex {
-		t.Errorf("toggle: %s", rec.Header().Get("Location"))
+		t.Errorf("pick: %s", rec.Header().Get("Location"))
 	}
 	body = get(t, h, "/progress?ex="+ex)
-	if strings.Contains(body, "% vs first") || !strings.Contains(body, `aria-pressed="false"`) || !strings.Contains(body, " kg</text>") {
-		t.Errorf("volume hidden:\n%s", body)
-	}
-	call(t, h, "POST", "/progress/line", url.Values{"line": {"e1rm"}, "ex": {ex}})
-	if body := get(t, h, "/progress?ex="+ex); !strings.Contains(body, "Tap a line above") {
-		t.Errorf("both hidden")
+	if !strings.Contains(body, `class="series c-orange dashed"`) || strings.Contains(body, `class="series c-blue"`) || !strings.Contains(body, " kg</text>") {
+		t.Errorf("volume alone:\n%s", body)
 	}
 	// Picking the other line's colour swaps the two.
 	call(t, h, "POST", "/settings/line-color", url.Values{"line": {"e1rm"}, "color": {"orange"}})

@@ -227,5 +227,43 @@
     });
   }
 
+  // Progress chart: hovering a point shows its date and value; tapping one
+  // shows that day's full data in the card under the chart (latest at first).
+  document.querySelectorAll(".chartbox").forEach((box) => {
+    const svg = box.querySelector("svg.chart"), tip = box.querySelector(".ctip");
+    if (!svg || !tip) return;
+    const marks = [...svg.querySelectorAll(".mark[data-x]")], guide = svg.querySelector(".guide");
+    if (!marks.length) return;
+    const near = (ev) => {
+      const ctm = svg.getScreenCTM();
+      const px = (ev.clientX - ctm.e) / ctm.a;
+      return marks.reduce((a, b) => (Math.abs(+b.dataset.x - px) < Math.abs(+a.dataset.x - px) ? b : a));
+    };
+    const hide = () => { tip.hidden = true; svg.classList.remove("hot"); marks.forEach((m) => m.classList.remove("hot")); };
+    const show = (m) => {
+      const ctm = svg.getScreenCTM(), x = +m.dataset.x;
+      marks.forEach((o) => o.classList.toggle("hot", o === m));
+      guide.setAttribute("x1", x); guide.setAttribute("x2", x);
+      svg.classList.add("hot");
+      const day = document.createElement("span");
+      day.textContent = `${m.dataset.day} · `;
+      tip.replaceChildren(day, `${m.dataset.name}: ${m.dataset.v}`);
+      tip.hidden = false;
+      // Beside the point (flipped near the right edge), above it or else below.
+      const b = box.getBoundingClientRect(), r = m.getBoundingClientRect();
+      const left = x * ctm.a + ctm.e - b.left, w = tip.offsetWidth, h = tip.offsetHeight;
+      tip.style.left = `${left + 12 + w > box.clientWidth ? Math.max(0, left - 12 - w) : left + 12}px`;
+      tip.style.top = `${r.top - b.top - 8 - h >= 0 ? r.top - b.top - 8 - h : r.bottom - b.top + 8}px`;
+    };
+    const pick = (m) => {
+      marks.forEach((o) => o.classList.toggle("sel", o === m));
+      document.querySelectorAll(".dayinfo").forEach((c) => { c.hidden = c.dataset.key !== m.dataset.key; });
+    };
+    svg.addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse") show(near(ev)); });
+    svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") hide(); });
+    svg.addEventListener("click", (ev) => { const m = near(ev); show(m); pick(m); });
+    document.addEventListener("pointerdown", (ev) => { if (!box.contains(ev.target)) hide(); });
+  });
+
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 })();
