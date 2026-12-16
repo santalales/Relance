@@ -13,6 +13,7 @@ import (
 type actView struct {
 	Name, Detail, URL string
 	Planned           bool
+	External          bool // URL opens intervals.icu in a new tab
 }
 
 // hms formats a duration as hh:mm:ss.
@@ -40,6 +41,10 @@ func shownActs(list []Activity) []Activity {
 
 func activityURL(id string) string { return "/activity/" + url.PathEscape(id) }
 
+// plannedURL opens a planned workout's day on the intervals.icu calendar,
+// where it can be opened, edited or sent to a device.
+func plannedURL(date string) string { return "https://intervals.icu/calendar/" + url.PathEscape(date) }
+
 func actViews(list []Activity) []actView {
 	var out []actView
 	for _, a := range shownActs(list) {
@@ -54,7 +59,9 @@ func actViews(list []Activity) []actView {
 			parts = append(parts, fmt.Sprintf("load %d", a.Load))
 		}
 		v := actView{Name: a.Name, Detail: strings.Join(parts, " · "), Planned: a.Planned}
-		if !a.Planned {
+		if a.Planned {
+			v.URL, v.External = plannedURL(a.Date), true
+		} else {
 			v.URL = activityURL(a.ID)
 		}
 		out = append(out, v)

@@ -525,6 +525,9 @@ func TestIntervalsSync(t *testing.T) {
 	if body := get(t, h, "/?date=2026-12-12"); !strings.Contains(body, `href="/activity/i1"`) {
 		t.Errorf("day page doesn't link the ride")
 	}
+	if body := get(t, h, "/?date=2026-12-14"); !strings.Contains(body, `href="https://intervals.icu/calendar/2026-12-14" target="_blank"`) {
+		t.Errorf("day page doesn't link the planned ride to intervals.icu")
+	}
 	body := get(t, h, "/activity/i1")
 	for _, want := range []string{"231 W", "0.79", "141 bpm", "1203 m", "2501 kJ", "98.8 km", "03:21:07"} {
 		if !strings.Contains(body, want) {
